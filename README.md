@@ -1,5 +1,5 @@
 # Separador trifásico: plataforma Hardware-in-the-Loop con PLC S7-1200 y Unity
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.XXXXXXXX.svg)](https://doi.org/10.5281/zenodo.XXXXXXXX)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24697937.svg)](https://doi.org/10.5281/zenodo.24697937)
 
 Código, modelos, registros de pruebas y scripts de análisis del artículo **«Hardware-in-the-Loop Evaluation of PID, Fuzzy, and Model Predictive Controllers for a Three-Phase Separator Using an S7-1200 PLC»** (MDPI *Processes*, en preparación). El trabajo compara controladores **PID** (estructura incremental ejecutada con $T_d=0$), **Fuzzy (Mamdani)** y **MPC** sobre un separador trifásico horizontal simulado en Unity, con los controladores ejecutándose en un **PLC Siemens S7-1200 (CPU 1212C)**.
 
@@ -115,7 +115,7 @@ El periodo del OB lo fija el PLC y no depende del modelo de la planta. El artíc
 
 | Versión | Cambios |
 |---|---|
-| 3.2.0 | Versión que cita el artículo. Resintonía de los tres controladores para el modelo corregido; memoria del PID después del limitador de movimiento y saturación de las entradas del Fuzzy; MPC con el modelo interno del modelo corregido. Campañas nominal, de robustez, de cortes (C1, C2 y cable) y de fallas C3 a C5 repetidas en la CPU 1212C; simulaciones de Simulink con la resintonía (`Datos/Modelo_v12/`) y con la sintonía original (`Datos/Modelo_v12_sintref/`). Las campañas de la 3.1.2 pasan a `Datos/_sintonia_original/` (https://doi.org/10.5281/zenodo.XXXXXXXX) |
+| 3.2.0 | Versión que cita el artículo. Resintonía de los tres controladores para el modelo corregido; memoria del PID después del limitador de movimiento y saturación de las entradas del Fuzzy; MPC con el modelo interno del modelo corregido. Campañas nominal, de robustez, de cortes (C1, C2 y cable) y de fallas C3 a C5 repetidas en la CPU 1212C; simulaciones de Simulink con la resintonía (`Datos/Modelo_v12/`) y con la sintonía original (`Datos/Modelo_v12_sintref/`). Las campañas de la 3.1.2 pasan a `Datos/_sintonia_original/` (https://doi.org/10.5281/zenodo.24697937) |
 | 3.1.2 | El contraste del QP del MPC usa como referencia `quadprog` de MATLAB (*interior-point-convex*, holgura libre) e informa el código de salida, la optimalidad de primer orden y las iteraciones de la referencia; `Analisis/resultados_v12/salida_contrastar_qp_cotas_v12.txt` sale de MATLAB (https://doi.org/10.5281/zenodo.24301138) |
 | 3.1.1 | Añade las corridas de Simulink del PID y del Fuzzy con la planta corregida y la configuración de la CPU, las tablas de sensibilidad que salen de ellas, `LISTADO_CODIGOS_MATLAB.md` (https://doi.org/10.5281/zenodo.24295183) |
 | 3.1.0 | Script de las tablas (`calcular_resultados_articulo.m`, corridas de simulación de `Datos/Modelo_v12/`, MPC completo en la CPU (`Datos/MPC_1212C/`), SCL del MPC reducido, scripts de simulación, del segundo escenario y de verificación (https://doi.org/10.5281/zenodo.24290553) |
