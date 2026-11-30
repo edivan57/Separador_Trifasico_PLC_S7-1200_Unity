@@ -1,4 +1,4 @@
-# Separador trifásico: plataforma Hardware-in-the-Loop con PLC S7-1200 y Unity
+# Gestión de tiempos de respuesta en un separador trifásico mediante automatización basada en Hardware in the Loop para la evaluación de controladores PID, MPC y Fuzzy
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24697937.svg)](https://doi.org/10.5281/zenodo.24697937)
 
 Código, modelos, registros de pruebas y scripts de análisis del artículo **«Hardware-in-the-Loop Evaluation of PID, Fuzzy, and Model Predictive Controllers for a Three-Phase Separator Using an S7-1200 PLC»** (MDPI *Processes*, en preparación). El trabajo compara controladores **PID** (estructura incremental ejecutada con $T_d=0$), **Fuzzy (Mamdani)** y **MPC** sobre un separador trifásico horizontal simulado en Unity, con los controladores ejecutándose en un **PLC Siemens S7-1200 (CPU 1212C)**.
