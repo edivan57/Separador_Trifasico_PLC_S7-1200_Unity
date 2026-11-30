@@ -1,31 +1,38 @@
 cff-version: 1.2.0
 message: "Si usa este software o estos datos, cítelos como se indica a continuación."
-title: "Gestión de tiempos de respuesta en un separador trifásico mediante automatización basada en Hardware in the Loop para la evaluación de controladores PID, MPC y Fuzzy"
+title: "Hardware-in-the-Loop Evaluation of PID, Fuzzy, and Model Predictive Controllers for a Three-Phase Separator Using an S7-1200 PLC"
 type: software
 authors:
   - family-names: "De la Cruz Vaca"
     given-names: "Edgar Iván"
     affiliation: "Universidad Politécnica Salesiana"
     orcid: "https://orcid.org/0009-0004-1218-8570"
+  - family-names: "Chasi Pesántez"
+    given-names: "Paúl Andres"
+    affiliation: "Universidad Politécnica Salesiana"
+    orcid: "https://orcid.org/0000-0002-4364-7483"
 repository-code: "https://github.com/edivan57/Separador_Trifasico_PLC_S7-1200_Unity"
 url: "https://github.com/edivan57/Separador_Trifasico_PLC_S7-1200_Unity"
 abstract: >-
-  Código, modelos, registros de pruebas y scripts de análisis del artículo «Gestión de tiempos de respuesta en un
-  separador trifásico mediante automatización basada en Hardware in the Loop para la evaluación de controladores PID,
-  MPC y Fuzzy». Un separador trifásico horizontal simulado en Unity se controla desde un PLC Siemens S7-1200
-  (CPU 1212C) que ejecuta un controlador PID, uno Fuzzy (Mamdani) y un MPC, con el lazo cerrado por Ethernet y
-  sincronizado por ciclo del PLC. Desde la versión 3.0.0, la planta es el modelo corregido tpsep_v12.
+  Code, models, test logs, and analysis scripts of the article «Hardware-in-the-Loop Evaluation of PID, Fuzzy, and
+  Model Predictive Controllers for a Three-Phase Separator Using an S7-1200 PLC». A horizontal three-phase separator
+  simulated in Unity is controlled by a Siemens S7-1200 PLC (CPU 1212C) running a PID, a Mamdani fuzzy, and a model
+  predictive controller, with the loop closed over Ethernet and synchronized with the PLC cycle. The plant is the
+  corrected model tpsep_v12; from version 3.2.0, the three controllers are retuned for it. Documentation and code
+  comments are in Spanish.
 license: MIT
-version: "3.1.2"
-date-released: "2026-11-17"
+version: "3.2.0"
+date-released: "2026-11-30"
 identifiers:
+  - type: doi
+    value: 10.5281/zenodo.24301138
+    description: "Versión 3.1.2 (sintonía original)."
+  - type: doi
+    value: 10.5281/zenodo.24295183
+    description: "Versión 3.1.1."
   - type: doi
     value: 10.5281/zenodo.24290553
     description: "Versión 3.1.0."
-  - type: doi
-    value: 10.5281/zenodo.24295183
-    description: "Versión 3.1.1. La 3.1.2, que cita el artículo, tiene su propio DOI en Zenodo."
-
 keywords:
   - hardware-in-the-loop
   - programmable logic controller

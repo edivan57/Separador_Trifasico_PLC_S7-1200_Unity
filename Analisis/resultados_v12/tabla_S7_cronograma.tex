@@ -1,0 +1,25 @@
+\begin{table}[H]
+\caption{Cronograma del segundo escenario, tomado de \texttt{Escenario\_Trifasico\_2.m} (SHA-256 \texttt{188b1351c4cf315c}, con finales de l\'inea LF). Cada fase dura 100~s y los cambios ocurren al inicio de la fase. Niveles en m y, entre par\'entesis, en ft (1~m = 3.2808~ft). $Q_{g,in}$ en condiciones est\'andar. Las aperturas de equilibrio se calculan con el modelo de la planta (\texttt{tpsep\_v12}), con los niveles y la presi\'on en su referencia.}
+\label{tab:esc2_cronograma}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{ccccccccl}
+\toprule
+Fase & Tramo & $Q_{w,in}$ & $Q_{o,in}$ & $Q_{g,in}$ & $H_{w,sp}$ & $H_{o,sp}$ & $P_{g,sp}$ & Cambia al inicio \\
+ & [s] & [m$^3$/s] & [m$^3$/s] & [m$^3$/s] & [m (ft)] & [m (ft)] & [psi] & (apertura de equilibrio $u_w/u_o/u_g$ [\%]) \\
+\midrule
+1 & 0--100 & 0.1374 & 0.0711 & 0.4906 & 0.85 (2.789) & 0.72 (2.362) & 35.0 & Base; arranque: $H_w$ 0.80$\to$0.85~m, $P_g$ 37$\to$35~psi (53.0/19.1/46.9) \\
+2 & 100--200 & 0.1074 & 0.0711 & 0.4906 & 0.85 (2.789) & 0.72 (2.362) & 35.0 & $Q_{w,in}$ (41.5/19.1/46.9) \\
+3 & 200--300 & 0.1074 & 0.0711 & 0.4906 & 0.85 (2.789) & 0.72 (2.362) & 42.0 & $P_{g,sp}$ (38.0/17.5/41.1) \\
+4 & 300--400 & 0.1074 & 0.0701 & 0.4906 & 0.85 (2.789) & 0.68 (2.231) & 42.0 & $Q_{o,in}$, $H_{o,sp}$ (38.0/17.3/41.1) \\
+5 & 400--500 & 0.1074 & 0.0701 & 0.4206 & 0.82 (2.690) & 0.68 (2.231) & 42.0 & $Q_{g,in}$, $H_{w,sp}$ (38.0/17.3/35.2) \\
+6 & 500--600 & 0.1474 & 0.0701 & 0.4206 & 0.82 (2.690) & 0.68 (2.231) & 38.0 & $Q_{w,in}$, $P_{g,sp}$ (54.7/18.1/37.9) \\
+7 & 600--700 & 0.1474 & 0.0701 & 0.4206 & 0.88 (2.887) & 0.75 (2.461) & 38.0 & $H_{w,sp}$, $H_{o,sp}$ (54.7/18.1/37.9) \\
+8 & 700--800 & 0.1474 & 0.0725 & 0.4906 & 0.88 (2.887) & 0.75 (2.461) & 44.0 & $Q_{o,in}$, $Q_{g,in}$, $P_{g,sp}$ (51.0/17.4/39.7) \\
+9 & 800--900 & 0.1374 & 0.0725 & 0.4906 & 0.80 (2.625) & 0.75 (2.461) & 44.0 & $Q_{w,in}$, $H_{w,sp}$ (47.5/17.4/39.7) \\
+10 & 900--1000 & 0.1374 & 0.0711 & 0.4906 & 0.85 (2.789) & 0.72 (2.362) & 35.0 & $Q_{o,in}$, $H_{w,sp}$, $H_{o,sp}$, $P_{g,sp}$ (53.0/19.1/46.9) \\
+\bottomrule
+\end{tabular}}
+\end{table}

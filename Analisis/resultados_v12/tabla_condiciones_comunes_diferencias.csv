@@ -1,5 +1,5 @@
 Condiciones,Controlador,dIAE Hw [%],dIAE Ho [%],dIAE Pg [%],dIAE Hw sin arranque [%],dIAE Ho sin arranque [%],dIAE Pg sin arranque [%]
-"condiciones actuales","Fuzzy",-6.67822,-48.2542,1.05609,-4.30288,-45.9217,0.179312
-"condiciones actuales","MPC",46.4437,102.882,0.476287,59.2701,114.495,0.566792
-"condiciones comunes","Fuzzy",-1.14612,-33.8877,0.218297,-2.71563,-27.6043,0.22357
-"condiciones comunes","MPC",44.8984,101.181,-0.50742,56.5756,110.757,-0.441822
+"condiciones actuales","Fuzzy",-12.5496,-52.0975,0.992158,-10.2739,-49.8617,0.113096
+"condiciones actuales","MPC",46.7109,43.3082,2.69912,66.7772,55.2349,2.18348
+"condiciones comunes","Fuzzy",-6.49118,-41.8675,0.0995933,-7.26455,-36.1372,0.0801941
+"condiciones comunes","MPC",49.398,41.9004,1.54602,67.0342,50.7249,1.08498

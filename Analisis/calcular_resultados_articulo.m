@@ -105,7 +105,7 @@ C.arch.mpc_1212c    = 'mpc_1212C/Datos_*.txt';          % corridas del MPC compl
 if strcmp(C.modelo_planta, 'v12')   % corridas de Simulink con el modelo corregido (correr_comparacion_v12): Datos/Modelo_v12/
     m = 'Modelo_v12/';
     C.arch.diseno     = struct('PID',[m 'pid_esc1_v12A_flat.mat'],'FUZZY',[m 'fuzzy_esc1_v12A_flat.mat'],'MPC',[m 'mpc_esc1_v12A_flat.mat']);
-    C.arch.comun      = struct('PID',[m 'pid_esc1_v12A_comun_flat.mat'],'FUZZY',[m 'fuzzy_esc1_v12A_comun_flat.mat'],'PID_memoria',[m 'pid_esc1_v12A_memoria_flat.mat']);
+    C.arch.comun      = struct('PID',[m 'pid_esc1_v12A_comun_flat.mat'],'FUZZY',[m 'fuzzy_esc1_v12A_comun_flat.mat'],'PID_memoria',[m 'pid_esc1_v12A_flat.mat']);   % v3.2.0: M4 esta en todos los modelos; la variante memoria es el PID actual
     C.arch.escenario2 = struct('PID',[m 'pid_esc2_v12A_flat.mat'],'FUZZY',[m 'fuzzy_esc2_v12A_flat.mat'],'MPC',[m 'mpc_esc2_v12A_flat.mat'], ...
                                'MPC_P100',[m 'mpc_esc2_v12A_P100_flat.mat'],'MPC_P50',[m 'mpc_esc2_v12A_P50_flat.mat'], ...
                                'PID_comun',[m 'pid_esc2_v12A_comun_flat.mat'],'FUZZY_comun',[m 'fuzzy_esc2_v12A_comun_flat.mat']);
@@ -130,8 +130,8 @@ C.tol_sat       = 1.5e-4;                                                     % 
 C.tol_lim       = 1e-3;                                                       % [puntos %]
 % --- tiempo de ejecucion en el PLC (capturas Data / Diag_HIL del TIA Portal; no esta en los registros) ---
 if strcmp(C.modelo_planta, 'v12')       % [PID Fuzzy MPC], de Diag_HIL al final de cada controlador (campana nominal)
-    C.t_medio_ms = [0.0722 3.928 6.057];
-    C.t_max_ms   = [0.106 18.95 28.55];
+    C.t_medio_ms = [0.0698 4.027 5.839];   % v3.2.0, resintonia (campana nominal 28-29/11/2026); antes [0.0722 3.928 6.057]
+    C.t_max_ms   = [0.104 5.018 25.59];    % antes [0.106 18.95 28.55]
 else
     C.t_medio_ms = [0.071 3.87 5.96];
     C.t_max_ms   = [0.108 18.8 34.0];

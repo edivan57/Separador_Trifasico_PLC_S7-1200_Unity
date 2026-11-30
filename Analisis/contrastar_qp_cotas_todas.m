@@ -1,13 +1,8 @@
 function T = contrastar_qp_cotas_todas(carpeta, archivo_scl)
-%CONTRASTAR_QP_COTAS_TODAS  Ejecuta contrastar_qp_cotas en todas las repeticiones nominales del MPC de cotas y resume.
-%   T = contrastar_qp_cotas_todas()                                   % usa Datos/Nominal_v12/MPC y PLC/...caja_S71200.scl
-%   T = contrastar_qp_cotas_todas('Datos/Nominal_v12/MPC', 'PLC/Simulacion_Trifasico_MPC_v8_M6_caja_S71200.scl')
-%   T = contrastar_qp_cotas_todas({'ruta/rep01.txt', 'ruta/rep02.txt', ...}, 'PLC/...scl')   % lista explicita de archivos
-%   Columnas de T: ciclos | error maximo frente al cv registrado | ciclos con error > 1e-3 | ciclos con diferencia > 1e-4
-%                  entre el conjunto activo y la referencia | ciclos al tope de 6 iteraciones | diferencia maxima (fraccion de apertura)
+
 raiz = fileparts(fileparts(mfilename('fullpath')));    % raiz del repositorio si este archivo esta en Analisis/
 if nargin < 1 || isempty(carpeta), carpeta = fullfile('Datos', 'Nominal_v12', 'MPC'); end   % campana nominal con el modelo corregido
-if nargin < 2, archivo_scl = fullfile('PLC', 'Simulacion_Trifasico_MPC_v8_M6_caja_S71200.scl'); end
+if nargin < 2, archivo_scl = fullfile('PLC', 'Simulacion_Trifasico_MPC_v12_M6_caja_S71200.scl'); end   % v3.2.0: SCL de la resintonia
 if iscell(carpeta)
     archivos = carpeta(:)';
 else

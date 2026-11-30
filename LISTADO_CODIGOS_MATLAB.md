@@ -1,8 +1,28 @@
-# Códigos de MATLAB del artículo (versión 3.1.2)
+# Códigos de MATLAB del artículo (versión 3.2.0)
 
 De qué script y de qué registros sale cada resultado del artículo, y el orden para reproducirlos. Las carpetas son las
 del repositorio. Desde la versión 3.0.0, la planta de todas las campañas es el modelo corregido `tpsep_v12.m`; el
-modelo de referencia (`tpsep_v11.m`) se conserva para la comparación entre modelos.
+modelo de referencia (`tpsep_v11.m`) se conserva para la comparación entre modelos. Desde la versión 3.2.0, los tres
+controladores están resintonizados para el modelo corregido.
+
+## 0. Archivos nuevos o cambiados en la versión 3.2.0
+
+| Carpeta | Archivo | Qué hace | Requiere |
+|---|---|---|---|
+| `Controladores/PID/` | `PID_Controller_v9.m` | Código del bloque *MATLAB Function* del PID: $K_p$ resintonizadas (42.47 / 11.257 / 5.194 en unidades del código) y memoria igual a la apertura aplicada después del limitador | Simulink |
+| `Controladores/Fuzzy/` | `Fuzzy_Preprocess_v11.m`, `Fuzzy_MV_v11.m` | Bloques del Fuzzy: saturación de las seis entradas escaladas (`SAT_XIN = true`) y $K_{cv}$ = 3.15 / 1.955 / 4.372 | Simulink |
+| `Controladores/MPC/` | `regenerar_mpc_caja_scl.m` | Cambia las constantes del SCL del MPC de cotas a las del MPC nuevo y comprueba que el código no cambie | MPC Toolbox |
+| `Controladores/MPC/` | `TPSEP_MPC_v12.mat`, `TPSEP_MPC_v12_P100.mat`, `TPSEP_MPC_v12_P50.mat` | MPC con la linealización del modelo corregido ($P$ = 200, 100 y 50) | MPC Toolbox |
+| `Modelo/Simulink/` | `*_sintref.slx` | PID y Fuzzy con la sintonía original (y con la memoria del PID y la saturación del Fuzzy corregidas), para la tabla del efecto del modelo y de la resintonía | Simulink |
+| `Modelo/Simulink/` | `ver_constantes.m`, `aplicar_cambios_opcionA.m` | Muestran y aplican en los modelos los valores de la resintonía | Simulink |
+| `PLC/` | `Simulacion_Trifasico_PID_v9_DIAG_S71200_OB100ms.scl`, `Simulacion_Trifasico_Fuzzy_v11_DIAG_S71200_v4.scl`, `Simulacion_Trifasico_MPC_v12_M6_caja_S71200.scl` | SCL de los tres controladores resintonizados, con la instrumentación `[DIAG]` | TIA Portal V16 |
+| `PLC/` | `Separador_Trifasico_v4.ap16` | Proyecto de TIA Portal de las campañas de la versión 3.2.0 | TIA Portal V16 |
+| `Analisis/` | `calcular_resultados_articulo.m` | Tiempos de cálculo nuevos (`C.t_medio_ms`, `C.t_max_ms`) y `PID_memoria` apuntando a `pid_esc1_v12A_flat.mat` | Nada |
+| `Analisis/` | `generar_figuras_articulo_n.m` | Registros nuevos (repetición 1 y corte con cable del 29/11/2026), ventana de F11 de 12 s, escala Y común en F11 y opción de idioma `D.IDIOMA` (`'es'` → `figuras/`, `'en'` → `figuras_en/`) | MATLAB R2018a o posterior |
+| `Analisis/` | `contrastar_qp_cotas_todas.m` | Usa por omisión el SCL del MPC de la versión 3.2.0 | `quadprog` u Octave |
+| `Analisis/` | `revisar_corrida.m` | IAE, variación total y sobreimpulso de una corrida de Simulink | Nada |
+| `Analisis/resultados_v12/` | 25 archivos | Tablas de la versión 3.2.0; las de la 3.1.2 pasan a `resultados_v12_sintonia_original/` | — |
+| `Analisis/resultados_escenario2_v12/` | `eventos_escenario2.csv` y tablas `.tex` | Eventos del segundo escenario (Tablas S7 y S8) | — |
 
 ## 1. Archivos nuevos o cambiados en la versión 3.0.0
 
@@ -16,7 +36,7 @@ modelo de referencia (`tpsep_v11.m`) se conserva para la comparación entre mode
 | `Modelo/Simulink/` | `crear_modelos_comun_v12.m` | Variantes del PID y del Fuzzy con condiciones comunes (`arranque`, `limites`, `memoria`, `comun`) | Simulink |
 | `Modelo/Simulink/` | `correr_comparacion_v12.m` y `guardar_flat.m` | Corren los escenarios y guardan cada corrida en `Datos/Modelo_v12/` | Simulink y MPC Toolbox |
 | `Controladores/MPC/` | `MPC_linealizar_v6_1.m` | Igual que `MPC_linealizar_v6.m`, sin la definición del escenario (está en los `Escenario_*.m`) | MPC Toolbox |
-| `Controladores/MPC/` | `punto_operacion_v12.m`, `MPC_linealizar_v12.m` | Punto de operación del modelo corregido y MPC con su linealización (solo para el caso B de la tabla del efecto del modelo) | MPC Toolbox |
+| `Controladores/MPC/` | `punto_operacion_v12.m`, `MPC_linealizar_v12.m` | Punto de operación del modelo corregido y MPC con su linealización (desde la versión 3.2.0, es el MPC de todas las pruebas) | MPC Toolbox |
 | `Controladores/MPC/` | `sintonia_v12.m` | Ganancias $K_w$, $K_o$, $K_g$ de ambos modelos y amortiguamiento y frecuencia natural del PID con la planta corregida | Nada |
 | `Controladores/MPC/` | `crear_mpc_horizontes.m` | Copias del MPC de diseño con $P$ = 100 y 50 (`TPSEP_MPC_diseno_P100.mat`, `_P50.mat`) | MPC Toolbox |
 | `Modelo/Unity/` | `Separador_Trifasico.cs`, `Comunicacion_Sync.cs` | Planta corregida en Unity, secuencia de fallas C3 a C5, inyección de fallas y reconexión tras un corte real | Unity 2020.3 y Sharp7 |
@@ -35,24 +55,24 @@ modelo de referencia (`tpsep_v11.m`) se conserva para la comparación entre mode
 | En el artículo | Código | Registros |
 |---|---|---|
 | Ecuaciones y parámetros del modelo | `tpsep_v12.m` | — |
-| Ganancias $K_j$ y $\zeta$, $\omega_n$ con la planta corregida (tablas del PID y del Fuzzy) | `sintonia_v12.m` | — |
-| Matrices del modelo interno del MPC | `MPC_linealizar_v6_1.m` | — |
-| Matrices de la planta corregida (apéndice) | `MPC_linealizar_v12.m` | — |
+| Ganancias $K_j$, factores de resintonía y $\zeta$, $\omega_n$ (tablas del PID y del Fuzzy) | `sintonia_v12.m` | — |
+| Matrices del modelo de referencia (Tablas S14–S16) | `MPC_linealizar_v6_1.m` | — |
+| Matrices del modelo corregido, modelo interno del MPC (Tablas S17 y S18) | `MPC_linealizar_v12.m` | — |
 | Verificación del modelo (Sección 3.1) | `reproducir_replicas_v12.m` | `Nominal_v12`, `Modelo_v12` |
 | Temporización, latencia y costo | `calcular_resultados_articulo.m`: `tabla_tiempo_real.csv`, `tabla_tiempo_variabilidad.csv`, `tabla_latencia.csv`; costo: constantes de `Diag_HIL` en `configuracion()` | `Nominal_v12` |
 | Efecto del monitoreo de TIA Portal | `calcular_resultados_articulo.m`: `tabla_tia_desconectado.csv` | `TIA Desconectado` (versión 2.0.2) |
 | Periodo del OB medido en el PLC | `calcular_ob_plc.m` | `OB_PLC` (versión 2.0.2) |
-| Variantes del MPC | `calcular_resultados_articulo.m` | `Modelo_v12`, `Nominal_v12`; filas con †: `Modelo_v12/mpc_esc1_v11_flat.mat` y `mpc_1212C` |
+| Variantes del MPC | `calcular_resultados_articulo.m` | `Modelo_v12`, `Nominal_v12`; filas con †: `Modelo_v12_sintref/mpc_esc1_v11_flat.mat` y `mpc_1212C` |
 | Contraste del solucionador del MPC | `contrastar_qp_cotas_todas.m` | `Nominal_v12/MPC` |
 | Horizonte de predicción | `calcular_resultados_articulo.m`: `tabla_horizonte.csv` | `Modelo_v12/mpc_esc1_v12A*` |
 | Integrales, escalones, esfuerzo, perturbaciones, comparación y resumen | `calcular_resultados_articulo.m` | `Nominal_v12` |
 | Robustez | `calcular_resultados_articulo.m`: `tabla_robustez_ruido.csv` y peor caso por tramo | `Robustez_v12` |
 | Fallas C3 a C5 | `calcular_resultados_articulo.m`: `tabla_fallas.csv` | `Fallas_v12` |
 | Cortes C1, C2 y con cable | `calcular_resultados_articulo.m`: `tabla_reconexion.csv` | `Reconexion_v12` |
-| Condiciones comunes | `calcular_resultados_articulo.m`: `tabla_condiciones_comunes.csv`, `tabla_un_solo_cambio.csv` | `Modelo_v12/*_esc1_v12A_*` |
+| Condiciones comunes (y Tabla S19) | `calcular_resultados_articulo.m`: `tabla_condiciones_comunes.csv`, `tabla_un_solo_cambio.csv` | `Modelo_v12/*_esc1_v12A_*` |
 | Segundo escenario | `calcular_resultados_articulo.m`: `tabla_escenario2.csv`; `eventos_escenario2.m` (eventos) | `Modelo_v12/*_esc2_v12A*` |
-| Efecto de la coherencia física del modelo | `comparar_modelos_v12.m` | `Modelo_v12/*_esc1_v11`, `_v12A`, `_v12B`; `Analisis/pid_run22_flat.mat` y `Analisis/fuzzy_run23_flat.mat` |
-| Figuras F01 a F04, F06, F07, F08 y F11 | `generar_figuras_articulo_n.m` | `Nominal_v12`, `Reconexion_v12/Cable_wd2` |
+| Efecto del modelo corregido y de la resintonía (tres configuraciones) | `comparar_modelos_v12.m` | Configuraciones 1 y 2: `Modelo_v12_sintref/*_esc1_v11` y `*_esc1_v12A`; configuración 3: `Modelo_v12/*_esc1_v12A` |
+| Figuras F01 a F04, F06 a F11 y F21 | `generar_figuras_articulo_n.m` (`D.IDIOMA = 'en'` para las del artículo; `'es'` para la versión en español) | `Nominal_v12`, `Reconexion_v12/Cable_wd2`; F07 usa los tiempos de `Diag_HIL` de la configuración del script; F09 y F10, `fis_tpsep_1block.fis` |
 
 La relación completa figura o tabla → registro → script → ventana está en la Tabla S9 del material suplementario.
 
@@ -62,7 +82,7 @@ La relación completa figura o tabla → registro → script → ventana está e
 2. `reproducir_replicas_v12` y `verificar_modelo_v12`, con `Modelo/Matlab` en la ruta.
 3. `calcular_resultados_articulo`, desde cualquier carpeta: busca `Datos/` en la raíz del repositorio (la carpeta padre de `Analisis/`) y antes de calcular lista los registros que falten. Escribe `Analisis/resultados_v12/*.csv` y `resultados.mat`.
 4. `calcular_ob_plc`, con `Datos/OB_PLC/medir_ob_nominal_20261107.csv`.
-5. `contrastar_qp_cotas_todas`, en MATLAB con Optimization Toolbox, con `Datos/Nominal_v12/MPC` y `PLC/Simulacion_Trifasico_MPC_v8_M6_caja_S71200.scl`. Su salida es `Analisis/resultados_v12/salida_contrastar_qp_cotas_v12.txt`.
-6. `comparar_modelos_v12` para la tabla del efecto del modelo.
-7. `generar_figuras_articulo_n`, en MATLAB.
+5. `contrastar_qp_cotas_todas`, en MATLAB con Optimization Toolbox, con `Datos/Nominal_v12/MPC` y `PLC/Simulacion_Trifasico_MPC_v12_M6_caja_S71200.scl` (los dos son los valores por omisión). Su salida es `Analisis/resultados_v12/salida_contrastar_qp_cotas_v12.txt`.
+6. `comparar_modelos_v12` para la tabla del efecto del modelo y de la resintonía.
+7. `generar_figuras_articulo_n`, en MATLAB, con `D.IDIOMA = 'en'` (figuras en `figuras_en/`) o `'es'` (en `figuras/`).
 

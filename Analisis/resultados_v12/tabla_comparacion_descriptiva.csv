@@ -1,5 +1,5 @@
 Controlador,Prueba,H_w [%],H_o [%],P_g [%]
-"Fuzzy","Completa",-6.67116,-48.2637,1.05589
-"Fuzzy","Sin arranque",-4.30197,-45.9273,0.17928
-"MPC","Completa",45.1563,109.169,0.477016
-"MPC","Sin arranque",57.347,121.256,0.568174
+"Fuzzy","Completa",-12.5494,-52.1018,0.992165
+"Fuzzy","Sin arranque",-10.2733,-49.8632,0.113143
+"MPC","Completa",46.4957,39.2955,2.71334
+"MPC","Sin arranque",66.4918,50.316,2.19822

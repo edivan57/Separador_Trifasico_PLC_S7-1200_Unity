@@ -1,5 +1,9 @@
 %% GENERAR_FIGURAS_ARTICULO
-
+% Figuras del articulo en espanol o en ingles: elija el idioma con D.IDIOMA (seccion 1).
+%   D.IDIOMA = 'es' -> textos en espanol, PDF en la carpeta figuras/
+%   D.IDIOMA = 'en' -> textos en ingles,  PDF en la carpeta figuras_en/ (los del articulo en ingles)
+% Solo cambian los textos visibles (ejes, leyendas, titulos y rotulos); datos, escalas, colores,
+% tamanos y nombres de archivo son los mismos en ambos idiomas.
 
 clear; close all; clc;
 
@@ -11,7 +15,8 @@ if isempty(raiz), raiz = pwd; end
 if exist(fullfile(raiz, 'Datos'), 'dir'), base = raiz; else, base = fileparts(raiz); end   % raiz del repositorio
 D.base          = base;                         % raiz del repositorio
 D.carpeta_datos = fullfile(base, 'Datos');       % <- edite si sus datos estan en otro lugar
-D.carpeta_fig   = fullfile(raiz, 'figuras');
+D.IDIOMA        = 'en';                          % 'es' = espanol (figuras/); 'en' = ingles (figuras_en/)
+if strcmp(D.IDIOMA, 'en'), D.carpeta_fig = fullfile(raiz, 'figuras_en'); else, D.carpeta_fig = fullfile(raiz, 'figuras'); end
 if ~exist(D.carpeta_fig, 'dir'), mkdir(D.carpeta_fig); end
 
 % Archivos de la configuracion final
@@ -20,21 +25,22 @@ D.CTRL     = {'PID', 'Fuzzy', 'MPC'};          % el PID incremental con Td = 0 o
 % Se busca por patron para no depender de la fecha del archivo (campana nominal)
 % Nombres exactos de la repeticion 1 de cada controlador. Si no estan en Datos/Nominal_v12/<Ctrl>/, ubicar() los busca por nombre
 % en las subcarpetas de Datos. Tambien se admiten comodines, p. ej. 'Nominal/PID/Datos_PID_rep01_*.txt' (si hay varios, usa el mas reciente).
-D.arch_HIL = {'Nominal_v12/PID/Datos_PID_rep01_20261113_050913.txt', 'Nominal_v12/Fuzzy/Datos_FUZZY_rep01_20261113_013318.txt', 'Nominal_v12/MPC/Datos_MPC_rep01_20261112_235142.txt'};
+D.arch_HIL = {'Nominal_v12/PID/Datos_PID_rep01_20261129_004304.txt', 'Nominal_v12/Fuzzy/Datos_FUZZY_rep01_20261128_231105.txt', 'Nominal_v12/MPC/Datos_MPC_rep01_20261128_214425.txt'};
 D.arch_SIL = {'Modelo_v12/pid_esc1_v12A_flat.mat', 'Modelo_v12/fuzzy_esc1_v12A_flat.mat', 'Modelo_v12/mpc_esc1_v12A_flat.mat'};   % simulacion con el modelo corregido (solo F05)
 D.arch_FIS = fullfile('..', 'Controladores', 'Fuzzy', 'fis_tpsep_1block.fis');   % relativo a Datos/
 
 % F11: cortes con retiro real del cable (un Datos y un Diag_Com por controlador, en el orden PID, Fuzzy, MPC)
-D.arch_corte      = {'Reconexion_v12/Cable_wd2/PID/Datos_PID_20261114_040405.txt', 'Reconexion_v12/Cable_wd2/Fuzzy/Datos_FUZZY_20261114_013001.txt', ...
-                     'Reconexion_v12/Cable_wd2/MPC/Datos_MPC_20261114_011136.txt'};
-D.arch_corte_diag = {'Reconexion_v12/Cable_wd2/PID/Diag_Com_CorteReal_20261114_040403.csv', 'Reconexion_v12/Cable_wd2/Fuzzy/Diag_Com_CorteReal_20261114_012957.csv', ...
-                     'Reconexion_v12/Cable_wd2/MPC/Diag_Com_CorteReal_20261114_011118.csv'};
+D.arch_corte      = {'Reconexion_v12/Cable_wd2/PID/Datos_PID_20261129_231504.txt', 'Reconexion_v12/Cable_wd2/Fuzzy/Datos_FUZZY_20261129_225716.txt', ...
+                     'Reconexion_v12/Cable_wd2/MPC/Datos_MPC_20261129_223915.txt'};
+D.arch_corte_diag = {'Reconexion_v12/Cable_wd2/PID/Diag_Com_CorteReal_20261129_231501.csv', 'Reconexion_v12/Cable_wd2/Fuzzy/Diag_Com_CorteReal_20261129_225713.csv', ...
+                     'Reconexion_v12/Cable_wd2/MPC/Diag_Com_CorteReal_20261129_223912.csv'};
 D.F06_DERIVA = false;            % F06: true = histograma y deriva acumulada; false = solo el histograma
 D.FUENTE_MF = 'Times New Roman';  % tipografia (serif) de F09 y F10, como en el escrito
 D.FUENTE = '';                  % tipografia de las figuras; '' = la de MATLAB. Para igualar el texto del
                                 % escrito use 'Palatino Linotype' (Windows) o 'Palatino' (macOS)
 D.corte_antes   = 20;           % [s] mostrados antes del corte
-D.corte_despues = 14;           % [s] mostrados despues del inicio del corte
+D.corte_despues = 12;           % [s] mostrados despues del inicio del corte (con 14 s el panel del Fuzzy, corte desde 387.9 s, mostraria el escalon de 400 s)
+D.corte_semi_y  = [0.05 0.05 0.5];   % F11: semirrango del eje Y alrededor de la referencia (ft, ft, psi), igual en las tres columnas
 
 % Constantes
 D.Ts   = 0.1;
@@ -57,10 +63,10 @@ D.DIST_T    = [200 300 700];
 D.DIST_NAME = {'Q_{o,in}', 'Q_{g,in}', 'Q_{w,in}'};
 
 % Costo computacional medido en la CPU 1212C con RUNTIME (bloque Diag_Hil) [ms]: Tabla del costo
-% computacional del articulo, cinco repeticiones nominales. En el Fuzzy el maximo excluye la primera
-% ejecucion (18.8 ms), que evalua una sola vez las funciones de pertenencia de salida.
-D.t_medio_ms = [0.072 3.93 6.06];            % PID, Fuzzy, MPC (Diag_HIL, campana nominal)
-D.t_max_ms   = [0.106 18.95 28.55];   % el maximo del Fuzzy es su primera ejecucion
+% computacional del articulo, cinco repeticiones nominales de la resintonia (28-29/11/2026). Diag_HIL se
+% reinicia unos segundos despues del arranque, asi que la primera ejecucion del Fuzzy no entra en el maximo.
+D.t_medio_ms = [0.0698 4.027 5.839];         % PID, Fuzzy, MPC (Diag_HIL, campana nominal)
+D.t_max_ms   = [0.104 5.018 25.59];
 D.T_OB_ms    = 100;
 
 % Estilo de las figuras
@@ -104,14 +110,14 @@ if ismember(1, GENERAR)
     fig = fig_nueva(7, 6.5);
     for i = 1:3
         ax = subplot(3, 1, i); hold(ax, 'on');
-        plot(ax, D.t, D.HIL{1}.sp(:, i), 'k--', 'LineWidth', 0.8, 'DisplayName', 'Referencia');
+        plot(ax, D.t, D.HIL{1}.sp(:, i), 'k--', 'LineWidth', 0.8, 'DisplayName', tr(D, 'Referencia', 'Reference'));
         for c = 1:3
             plot(ax, D.t, D.HIL{c}.y(:, i), 'Color', D.COL(c, :), 'DisplayName', D.CTRL{c});
         end
         ylabel(ax, sprintf('%s [%s]', D.VARS{i}, D.UNIT{i}));
         xlim(ax, [D.t(1) D.t(end)]);
         if i == 1, leyenda(ax, 4, 'FontSize', 6, 'Location', 'northeast'); end
-        if i == 3, xlabel(ax, 'Tiempo [s]'); else, set(ax, 'XTickLabel', []); end
+        if i == 3, xlabel(ax, tr(D, 'Tiempo [s]', 'Time [s]')); else, set(ax, 'XTickLabel', []); end
     end
     guardar_fig(fig, D, 'F01_respuestas_HIL.pdf');
 end
@@ -127,7 +133,7 @@ if ismember(2, GENERAR)
         ylabel(ax, sprintf('%s [%%]', D.MVS{j}));
         ylim(ax, [-2 102]); xlim(ax, [D.t(1) D.t(end)]);
         if j == 1, leyenda(ax, 3, 'FontSize', 6, 'Location', 'northeast'); end
-        if j == 3, xlabel(ax, 'Tiempo [s]'); else, set(ax, 'XTickLabel', []); end
+        if j == 3, xlabel(ax, tr(D, 'Tiempo [s]', 'Time [s]')); else, set(ax, 'XTickLabel', []); end
     end
     guardar_fig(fig, D, 'F02_senales_control_HIL.pdf');
 end
@@ -163,7 +169,7 @@ if ismember(4, GENERAR)
                 plot(ax, tt, D.HIL{c}.sp(k, i) - D.HIL{c}.y(k, i), ...
                      'Color', D.COL(c, :), 'DisplayName', D.CTRL{c});
             end
-            title(ax, sprintf('%s en %d s: e_{%s}', D.DIST_NAME{r}, t0, D.VARS{i}));
+            title(ax, sprintf(tr(D, '%s en %d s: e_{%s}', '%s at %d s: e_{%s}'), D.DIST_NAME{r}, t0, D.VARS{i}));
             ylabel(ax, sprintf('[%s]', D.UNIT{i}), 'FontSize', 7);
             xlim(ax, [0 tt(end)]);
             if r == numel(D.DIST_T), xlabel(ax, 't - t_0 [s]', 'FontSize', 7); end
@@ -187,7 +193,7 @@ if ismember(5, GENERAR)
             title(ax, sprintf('%s: %s (HIL - SIL)', D.CTRL{c}, D.VARS{i}));
             ylabel(ax, sprintf('[%s]', D.UNIT{i}), 'FontSize', 7);
             xlim(ax, [D.t(1) D.t(end)]);
-            if c == 3, xlabel(ax, 'Tiempo [s]', 'FontSize', 7); else, set(ax, 'XTickLabel', []); end
+            if c == 3, xlabel(ax, tr(D, 'Tiempo [s]', 'Time [s]'), 'FontSize', 7); else, set(ax, 'XTickLabel', []); end
             fit = 100 * (1 - norm(yh - ys) / norm(ys - mean(ys)));
             fprintf('%-6s %-4s %10.2f %12.3e\n', D.CTRL{c}, D.VARS{i}, fit, max(abs(yh - ys)));
         end
@@ -220,11 +226,11 @@ if ismember(6, GENERAR)
     end
     yl = ylim(ax1);
     plot(ax1, [D.Ts D.Ts], [1 yl(2)], 'k--', 'LineWidth', 0.8, 'HandleVisibility', 'off');
-    set(ax1, 'YScale', 'log'); xlim(ax1, [0 0.45]);
-    xlabel(ax1, '\Deltat_{real} [s]'); ylabel(ax1, 'Ciclos');
+    set(ax1, 'YScale', 'log'); xlim(ax1, [0.06 0.16]);
+    xlabel(ax1, '\Deltat_{real} [s]'); ylabel(ax1, tr(D, 'Ciclos', 'Cycles'));
     leyenda(ax1, 1, 'FontSize', 7);
     if ~isempty(ax2)
-        xlabel(ax2, 'Tiempo simulado [s]'); ylabel(ax2, 't_{real} - t_{sim} [s]');
+        xlabel(ax2, tr(D, 'Tiempo simulado [s]', 'Simulated time [s]')); ylabel(ax2, 't_{real} - t_{sim} [s]');
         xlim(ax2, [D.t(1) D.t(end)]);
     end
     guardar_fig(fig, D, 'F06_tiempo_real.pdf');
@@ -235,13 +241,13 @@ if ismember(7, GENERAR)
     fig = fig_nueva(5, 3);
     ax = axes(fig); hold(ax, 'on');
     x = 1:3; w = 0.36;
-    bar(ax, x - w/2, D.t_medio_ms, w, 'FaceColor', [0.498 0.498 0.498], 'DisplayName', 'Medio');
-    bar(ax, x + w/2, D.t_max_ms,   w, 'FaceColor', [0.251 0.251 0.251], 'DisplayName', 'Máximo observado');
+    bar(ax, x - w/2, D.t_medio_ms, w, 'FaceColor', [0.498 0.498 0.498], 'DisplayName', tr(D, 'Medio', 'Mean'));
+    bar(ax, x + w/2, D.t_max_ms,   w, 'FaceColor', [0.251 0.251 0.251], 'DisplayName', tr(D, 'Máximo observado', 'Maximum observed'));
     plot(ax, [0.4 3.6], [D.T_OB_ms D.T_OB_ms], 'r--', 'LineWidth', 0.9, ...
-         'DisplayName', 'Periodo del OB (100 ms)');
+         'DisplayName', tr(D, 'Periodo del OB (100 ms)', 'OB period (100 ms)'));
     set(ax, 'YScale', 'log', 'XTick', x, 'XTickLabel', D.CTRL, 'XGrid', 'off');
     xlim(ax, [0.4 3.6]); ylim(ax, [1e-2 300]);
-    ylabel(ax, 'Tiempo por ejecución [ms]');
+    ylabel(ax, tr(D, 'Tiempo por ejecución [ms]', 'Time per execution [ms]'));
     leyenda(ax, 1, 'FontSize', 7, 'Location', 'northwest');
     guardar_fig(fig, D, 'F07_costo_computacional.pdf');
 end
@@ -261,7 +267,7 @@ if ismember(8, GENERAR)
     end
     set(ax, 'XTick', 1:3, 'XTickLabel', D.VARS, 'XGrid', 'off');
     xlim(ax, [0.5 3.5]); ylim(ax, [0 1.1]);
-    ylabel(ax, 'IAE / IAE máximo [-]');
+    ylabel(ax, tr(D, 'IAE / IAE máximo [-]', 'Normalized IAE [-]'));
     leyenda(ax, 1, 'FontSize', 7, 'Location', 'southeast');
     guardar_fig(fig, D, 'F08_IAE_global_normalizado.pdf');
     fprintf('\nIAE global HIL [unidad*s]\n%-6s %10s %10s %10s\n', '', D.VARS{:});
@@ -279,7 +285,8 @@ if ismember(9, GENERAR)
     fuente = D.FUENTE_MF;
     MFS = {FIS.in(1).mf, FIS.out(1).mf};
     POS = {[0.082 0.637 0.893 0.314], [0.082 0.132 0.893 0.312]};
-    TIT = {'(a) Entradas: error y variación del error escalados', '(b) Salida de cada lazo'};
+    TIT = tr(D, {'(a) Entradas: error y variación del error escalados', '(b) Salida de cada lazo'}, ...
+                {'(a) Inputs: scaled error and error change', '(b) Output of each loop'});
     XLB = {'$x_e,\ x_{\Delta e}$', '$u_{fis}$'};
     xt  = -1:0.25:1;
     xtl = strrep(arrayfun(@(v) sprintf('%.2f', v), xt, 'UniformOutput', false), '-', char(8722));
@@ -379,9 +386,9 @@ if ismember(21, GENERAR)
     % vertedero y deflector
     plot(ax, [xvert xvert], [yfondo yhs], 'k-', 'LineWidth', 2.2);
     plot(ax, [-0.8 -0.8], [-0.05 0.75], 'k-', 'LineWidth', 1.8);
-    text(ax, 0.55, 0.5, 'deflector', 'FontSize', 6.5, 'HorizontalAlignment', 'center');
+    text(ax, 0.55, 0.5, tr(D, 'deflector', 'deflector'), 'FontSize', 6.5, 'HorizontalAlignment', 'center');
     flecha_esq(ax, [0.05 0.5], [-0.72 0.5], gris, 0.5, false);
-    text(ax, xvert, 0.55, 'vertedero', 'FontSize', 6.5, 'HorizontalAlignment', 'center');
+    text(ax, xvert, 0.55, tr(D, 'vertedero', 'weir'), 'FontSize', 6.5, 'HorizontalAlignment', 'center');
     flecha_esq(ax, [xvert 0.42], [xvert yhs + 0.06], gris, 0.5, false);
     % entrada lateral izquierda
     plot(ax, [-1.489 -2.4], [0.18 0.18], 'k-', 'LineWidth', 1.0);
@@ -389,7 +396,7 @@ if ismember(21, GENERAR)
     flecha_esq(ax, [-3.1 0.3], [-1.35 0.3], 'k', 1.0, false);
     text(ax, -1.65, 0.50, '\itQ_{\itw,in}\rm, \itQ_{\ito,in}\rm, \itQ_{\itg,in}', ...
          'HorizontalAlignment', 'right', 'VerticalAlignment', 'bottom', 'FontSize', 8);
-    text(ax, -1.65, 0.90, 'Entrada:', 'HorizontalAlignment', 'right', 'VerticalAlignment', 'bottom', 'FontSize', 8);
+    text(ax, -1.65, 0.90, tr(D, 'Entrada:', 'Inlet:'), 'HorizontalAlignment', 'right', 'VerticalAlignment', 'bottom', 'FontSize', 8);
     % salida de gas
     plot(ax, [9.4 9.4 11.3], [1.5 2.1 2.1], 'k-', 'LineWidth', 1.0);
     valvula_esq(ax, 10.35, 2.1);   text(ax, 10.35, 2.3, '\itu_{\itg}', 'HorizontalAlignment', 'center', 'VerticalAlignment', 'bottom', 'FontSize', 8);
@@ -397,15 +404,15 @@ if ismember(21, GENERAR)
     % salida de agua
     plot(ax, [6.8 6.8 5.3], [-1.5 -2.1 -2.1], 'k-', 'LineWidth', 1.0);
     valvula_esq(ax, 6.0, -2.1);    text(ax, 6.0, -2.3, '\itu_{\itw}', 'HorizontalAlignment', 'center', 'VerticalAlignment', 'top', 'FontSize', 8);
-    flecha_esq(ax, [5.3 -2.1], [4.9 -2.1], 'k', 0.8, false);  text(ax, 4.8, -2.1, 'agua', 'HorizontalAlignment', 'right', 'VerticalAlignment', 'middle', 'FontSize', 8);
+    flecha_esq(ax, [5.3 -2.1], [4.9 -2.1], 'k', 0.8, false);  text(ax, 4.8, -2.1, tr(D, 'agua', 'water'), 'HorizontalAlignment', 'right', 'VerticalAlignment', 'middle', 'FontSize', 8);
     % salida de crudo
     plot(ax, [9.6 9.6 11.3], [-1.5 -2.1 -2.1], 'k-', 'LineWidth', 1.0);
     valvula_esq(ax, 10.35, -2.1);  text(ax, 10.35, -2.3, '\itu_{\ito}', 'HorizontalAlignment', 'center', 'VerticalAlignment', 'top', 'FontSize', 8);
-    flecha_esq(ax, [11.3 -2.1], [11.7 -2.1], 'k', 0.8, false); text(ax, 11.8, -2.1, 'crudo', 'VerticalAlignment', 'middle', 'FontSize', 8);
+    flecha_esq(ax, [11.3 -2.1], [11.7 -2.1], 'k', 0.8, false); text(ax, 11.8, -2.1, tr(D, 'crudo', 'oil'), 'VerticalAlignment', 'middle', 'FontSize', 8);
     % rotulos de fases
     text(ax, 4.4, 0.7, 'Gas, \itP_{\itg}', 'HorizontalAlignment', 'center', 'FontSize', 8);
-    text(ax, 4.4, (yhw + yha)/2, 'Crudo', 'HorizontalAlignment', 'center', 'FontSize', 8);
-    text(ax, 4.4, (yfondo + yhw)/2, 'Agua', 'HorizontalAlignment', 'center', 'FontSize', 8);
+    text(ax, 4.4, (yhw + yha)/2, tr(D, 'Crudo', 'Crude oil'), 'HorizontalAlignment', 'center', 'FontSize', 8);
+    text(ax, 4.4, (yfondo + yhw)/2, tr(D, 'Agua', 'Water'), 'HorizontalAlignment', 'center', 'FontSize', 8);
     % cotas de niveles
     flecha_esq(ax, [2.1 yfondo], [2.1 yhw], 'k', 0.6, true);   text(ax, 2.0, (yfondo + yhw)/2, '\itH_{\itw}', 'HorizontalAlignment', 'right', 'FontSize', 8);
     flecha_esq(ax, [2.1 yhw],    [2.1 yha], 'k', 0.6, true);   text(ax, 2.0, (yhw + yha)/2,   '\itH_{\itc}', 'HorizontalAlignment', 'right', 'FontSize', 8);
@@ -417,9 +424,9 @@ if ismember(21, GENERAR)
     plot(ax, [xvert xvert], [-2.6 -3.05], '--', 'Color', gris, 'LineWidth', 0.5);
     plot(ax, [xfin xfin], [-2.6 -3.05], '--', 'Color', gris, 'LineWidth', 0.5);
     flecha_esq(ax, [0 -2.9], [xvert -2.9], 'k', 0.6, true);
-    text(ax, xvert/2, -3.05, '\itL_{\ita}\rm (cámara de separación)', 'HorizontalAlignment', 'center', 'VerticalAlignment', 'top', 'FontSize', 8);
+    text(ax, xvert/2, -3.05, tr(D, '\itL_{\ita}\rm (cámara de separación)', '\itL_{\ita}\rm (separation chamber)'), 'HorizontalAlignment', 'center', 'VerticalAlignment', 'top', 'FontSize', 8);
     flecha_esq(ax, [xvert -2.9], [xfin -2.9], 'k', 0.6, true);
-    text(ax, (xvert + xfin)/2, -3.05, '\itL_{\itb}\rm (colector)', 'HorizontalAlignment', 'center', 'VerticalAlignment', 'top', 'FontSize', 8);
+    text(ax, (xvert + xfin)/2, -3.05, tr(D, '\itL_{\itb}\rm (colector)', '\itL_{\itb}\rm (collection chamber)'), 'HorizontalAlignment', 'center', 'VerticalAlignment', 'top', 'FontSize', 8);
     plot(ax, [xfin 13.0], [R R], '--', 'Color', gris, 'LineWidth', 0.5);
     plot(ax, [xfin 13.0], [-R -R], '--', 'Color', gris, 'LineWidth', 0.5);
     flecha_esq(ax, [12.9 -R], [12.9 R], 'k', 0.6, true);
@@ -429,11 +436,11 @@ end
 
 %% ======================= F11 - Cortes con retiro real del cable =========
 % Material suplementario, Figura S2. Un corte por controlador, retirando a mano el cable Ethernet
-% alrededor de los 450 s. La banda gris es el intervalo en que la planta no recibio acciones
+% alrededor de los 385 s. La banda gris es el intervalo en que la planta no recibio acciones
 % nuevas del PLC; se obtiene de las filas 'sintetico' del Diag_Com de cada corrida.
 if ismember(11, GENERAR)
     fig = fig_nueva(7.4, 7.6);
-    nom = {'PI', 'Fuzzy', 'MPC'};
+    nom = D.CTRL;                                    % PID, Fuzzy, MPC (el PID se ejecuta con Td = 0)
     ancho = 0.2517; sep = 0.07; x0 = 0.09;           % rejilla de 4 filas x 3 columnas
     alto = 0.185; salto = 0.02; ytop = 0.90;
     for c = 1:3
@@ -447,11 +454,12 @@ if ismember(11, GENERAR)
             ax = axes('Parent', fig, 'Position', [xp, ytop - i * alto - (i - 1) * salto, ancho, alto]); hold(ax, 'on');
             plot(ax, R.t(k), R.sp(k, i), 'k--', 'LineWidth', 0.7);
             plot(ax, R.t(k), R.y(k, i), 'Color', D.COLV(i, :), 'LineWidth', 1.1);
+            ylim(ax, R.sp(find(k, 1), i) + D.corte_semi_y(i) * [-1 1]);   % misma escala en las tres columnas
             xlim(ax, xl); set(ax, 'XTickLabel', []);
             ylabel(ax, sprintf('%s [%s]', D.VARS{i}, D.UNIT{i}));
             banda(ax, t0, t1);
             if i == 1
-                title(ax, sprintf('%s\ncorte de %.1f s desde %.1f s', nom{c}, t1 - t0, t0), 'FontSize', 8);
+                title(ax, sprintf(tr(D, '%s\ncorte de %.1f s desde %.1f s', '%s\n%.1f s interruption from %.1f s'), nom{c}, t1 - t0, t0), 'FontSize', 8);
             end
         end
         ax = axes('Parent', fig, 'Position', [xp, ytop - 4 * alto - 3 * salto, ancho, alto]); hold(ax, 'on');
@@ -459,7 +467,7 @@ if ismember(11, GENERAR)
             plot(ax, R.t(k), R.u(k, j), 'Color', D.COLV(j, :), 'LineWidth', 1.1);
         end
         xlim(ax, xl); ylim(ax, [-3 103]);
-        xlabel(ax, 't [s]'); ylabel(ax, 'Apertura [%]');
+        xlabel(ax, 't [s]'); ylabel(ax, tr(D, 'Apertura [%]', 'Valve opening [%]'));
         banda(ax, t0, t1);
     end
     % Leyenda comun, debajo de las tres columnas
@@ -469,15 +477,22 @@ if ismember(11, GENERAR)
     h(3) = plot(axL, NaN, NaN, 'Color', D.COLV(3, :), 'LineWidth', 1.2);
     h(4) = plot(axL, NaN, NaN, 'k--', 'LineWidth', 0.8);
     h(5) = plot(axL, NaN, NaN, 's', 'MarkerFaceColor', [0.82 0.82 0.82], 'MarkerEdgeColor', 'none', 'MarkerSize', 8);
-    lg = legend(axL, h, {'H_w y u_w', 'H_o y u_o', 'P_g y u_g', 'Referencia', 'Sin acción nueva en la planta'});
+    lg = legend(axL, h, tr(D, {'H_w y u_w', 'H_o y u_o', 'P_g y u_g', 'Referencia', 'Sin acción nueva en la planta'}, ...
+                         {'H_w and u_w', 'H_o and u_o', 'P_g and u_g', 'Reference', 'No new PLC action at the plant'}));
     set(lg, 'Orientation', 'horizontal', 'Box', 'off', 'FontSize', 7, 'Units', 'normalized', 'Position', [0.06 0.004 0.88 0.03]);
     guardar_fig(fig, D, 'F11_corte_real_cable.pdf');
 end
 
-fprintf('\nListo. Figuras en: %s\n', D.carpeta_fig);
+fprintf('\nListo. Figuras (%s) en: %s\n', D.IDIOMA, D.carpeta_fig);
 
 %% ======================= FUNCIONES AUXILIARES ===========================
 % (En MATLAB las funciones locales de un script van siempre al final del archivo.)
+
+function s = tr(D, es, en)
+% Texto visible segun el idioma elegido en D.IDIOMA: es = espanol, en = ingles.
+% Acepta textos o arreglos de celdas (leyendas de varias entradas).
+if strcmp(D.IDIOMA, 'en'), s = en; else, s = es; end
+end
 
 function fig = fig_nueva(ancho_in, alto_in)
 % Figura con tamano fisico en pulgadas .

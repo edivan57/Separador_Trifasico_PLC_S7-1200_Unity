@@ -1,0 +1,25 @@
+\begin{table}[H]
+\caption{Eventos del segundo escenario y tiempo de establecimiento $t_s$ [s] de cada controlador, en simulaci\'on. Un evento es un cambio de referencia; los dos de 0~s son los escalones de arranque. $t_s$ se mide desde el cambio hasta que la variable queda dentro de $\pm2$~\% de la amplitud, sin salir hasta el fin de la fase. «No estab.» indica que no se establece antes del siguiente cambio de fase y cuenta como el m\'as lento. MPC: MPC completo de dise\~no ($P=200$), no el MPC de cotas de la CPU.}
+\label{tab:esc2_eventos}
+\centering
+\footnotesize
+\begin{tabular}{rrlccccl}
+\toprule
+N.\textordmasculine & $t$ [s] & Variable & Referencia & PID & Fuzzy & MPC & M\'as lento \\
+\midrule
+1 & 0 & $H_w$ & 2.625$\to$2.789 ft & 35.8 & 23.5 & 45.4 & MPC \\
+2 & 0 & $P_g$ & 37.000$\to$35.000 psi & 27.3 & 30.3 & 37.9 & MPC \\
+3 & 200 & $P_g$ & 35.000$\to$42.000 psi & 77.1 & 77.6 & 87.3 & MPC \\
+4 & 300 & $H_o$ & 2.362$\to$2.231 ft & 14.2 & 7.2 & 14.0 & PID \\
+5 & 400 & $H_w$ & 2.789$\to$2.690 ft & 31.2 & 21.0 & 34.8 & MPC \\
+6 & 500 & $P_g$ & 42.000$\to$38.000 psi & 30.3 & 32.7 & 45.8 & MPC \\
+7 & 600 & $H_w$ & 2.690$\to$2.887 ft & 35.3 & 25.8 & 45.2 & MPC \\
+8 & 600 & $H_o$ & 2.231$\to$2.461 ft & 37.4 & 12.7 & 39.4 & MPC \\
+9 & 700 & $P_g$ & 38.000$\to$44.000 psi & 65.8 & 66.6 & 77.3 & MPC \\
+10 & 800 & $H_w$ & 2.887$\to$2.625 ft & 27.6 & 30.7 & 38.4 & MPC \\
+11 & 900 & $H_w$ & 2.625$\to$2.789 ft & 34.0 & 24.6 & 76.8 & MPC \\
+12 & 900 & $H_o$ & 2.461$\to$2.362 ft & 43.5 & 13.2 & 63.2 & MPC \\
+13 & 900 & $P_g$ & 44.000$\to$35.000 psi & 73.8 & 74.2 & 81.6 & MPC \\
+\bottomrule
+\end{tabular}
+\end{table}

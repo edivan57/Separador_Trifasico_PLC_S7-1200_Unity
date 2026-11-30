@@ -381,15 +381,15 @@ public class Separador_Trifasico : MonoBehaviour
         //td3 = 0.00005f;
 
         //%% Agua
-        kp1 = 16.44f;
+        kp1 = 12.95f;      // antes 16.44f (resintonia v12)
         ti1 = 7.821f;
         td1 = 0.00000f;
         //%% Petroleo
-        kp2 = 4.388f;
+        kp2 = 3.431f;      // antes 4.388f
         ti2 = 2.702f;
         td2 = 0.00000f;
         //%% Gas
-        kp3 = 2.673f;
+        kp3 = 5.194f;      // antes 2.673f
         ti3 = 1.050f;
         td3 = 0.00000f;
 
