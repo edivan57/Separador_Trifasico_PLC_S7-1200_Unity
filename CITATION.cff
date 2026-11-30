@@ -23,7 +23,11 @@ abstract: >-
 license: MIT
 version: "3.2.0"
 date-released: "2026-11-30"
+doi: 10.5281/zenodo.24697937
 identifiers:
+  - type: doi
+    value: 10.5281/zenodo.24697937
+    description: "Versión 3.2.0 (la que cita el artículo)."
   - type: doi
     value: 10.5281/zenodo.24301138
     description: "Versión 3.1.2 (sintonía original)."
