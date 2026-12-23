@@ -8,7 +8,7 @@ authors:
     affiliation: "Universidad Politécnica Salesiana"
     orcid: "https://orcid.org/0009-0004-1218-8570"
   - family-names: "Chasi Pesántez"
-    given-names: "Paúl Andres"
+    given-names: "Paúl Andrés"
     affiliation: "Universidad Politécnica Salesiana"
     orcid: "https://orcid.org/0000-0002-4364-7483"
 repository-code: "https://github.com/edivan57/Separador_Trifasico_PLC_S7-1200_Unity"
@@ -21,13 +21,11 @@ abstract: >-
   corrected model tpsep_v12; from version 3.2.0, the three controllers are retuned for it. Documentation and code
   comments are in Spanish.
 license: MIT
-version: "3.2.0"
-date-released: "2026-11-30"
-doi: 10.5281/zenodo.24697937
+version: "3.3.0"
 identifiers:
   - type: doi
     value: 10.5281/zenodo.24697937
-    description: "Versión 3.2.0 (la que cita el artículo)."
+    description: "Versión 3.2.0."
   - type: doi
     value: 10.5281/zenodo.24301138
     description: "Versión 3.1.2 (sintonía original)."

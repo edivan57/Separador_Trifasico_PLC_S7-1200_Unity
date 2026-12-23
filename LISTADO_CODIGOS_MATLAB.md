@@ -1,11 +1,19 @@
-# Códigos de MATLAB del artículo (versión 3.2.0)
+# Códigos de MATLAB del artículo (versión 3.3.0)
 
 De qué script y de qué registros sale cada resultado del artículo, y el orden para reproducirlos. Las carpetas son las
 del repositorio. Desde la versión 3.0.0, la planta de todas las campañas es el modelo corregido `tpsep_v12.m`; el
 modelo de referencia (`tpsep_v11.m`) se conserva para la comparación entre modelos. Desde la versión 3.2.0, los tres
 controladores están resintonizados para el modelo corregido.
 
-## 0. Archivos nuevos o cambiados en la versión 3.2.0
+## 0. Archivos nuevos o cambiados en la versión 3.3.0
+
+| Carpeta | Archivo | Qué hace | Requiere |
+|---|---|---|---|
+| `PLC/` | `Simulacion_Trifasico_MPC_v12_M6_completo_it10_S71200.scl` | MPC completo con las constantes de la resintonía: mismo código que `Simulacion_Trifasico_MPC_v8_M6_it10_opt_S71200_v2b.scl` | TIA Portal V16 |
+| `Datos/MPC_completo_v12/` | `Datos_MPC_*.txt`, `Diag_Com_Ninguna_*.csv`, `Diag_HIL_MPC_completo.csv` | Cinco repeticiones del MPC completo en la CPU 1212C, sus diagnósticos y tres corridas individuales (`corridas_individuales/`) | — |
+| `Analisis/` | `calcular_resultados_articulo.m` | `tabla_mpc_1212C.csv` sale de `Datos/MPC_completo_v12/` y añade la media de las repeticiones | Nada |
+
+## 0.1. Archivos nuevos o cambiados en la versión 3.2.0
 
 | Carpeta | Archivo | Qué hace | Requiere |
 |---|---|---|---|
@@ -62,7 +70,7 @@ controladores están resintonizados para el modelo corregido.
 | Temporización, latencia y costo | `calcular_resultados_articulo.m`: `tabla_tiempo_real.csv`, `tabla_tiempo_variabilidad.csv`, `tabla_latencia.csv`; costo: constantes de `Diag_HIL` en `configuracion()` | `Nominal_v12` |
 | Efecto del monitoreo de TIA Portal | `calcular_resultados_articulo.m`: `tabla_tia_desconectado.csv` | `TIA Desconectado` (versión 2.0.2) |
 | Periodo del OB medido en el PLC | `calcular_ob_plc.m` | `OB_PLC` (versión 2.0.2) |
-| Variantes del MPC | `calcular_resultados_articulo.m` | `Modelo_v12`, `Nominal_v12`; filas con †: `Modelo_v12_sintref/mpc_esc1_v11_flat.mat` y `mpc_1212C` |
+| Variantes del MPC | `calcular_resultados_articulo.m` | `Modelo_v12`, `Nominal_v12`, `MPC_completo_v12`; filas con †: `Modelo_v12_sintref/mpc_esc1_v11_flat.mat` y `mpc_1212C` |
 | Contraste del solucionador del MPC | `contrastar_qp_cotas_todas.m` | `Nominal_v12/MPC` |
 | Horizonte de predicción | `calcular_resultados_articulo.m`: `tabla_horizonte.csv` | `Modelo_v12/mpc_esc1_v12A*` |
 | Integrales, escalones, esfuerzo, perturbaciones, comparación y resumen | `calcular_resultados_articulo.m` | `Nominal_v12` |

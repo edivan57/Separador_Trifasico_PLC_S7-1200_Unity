@@ -1,0 +1,2066 @@
+(*
+ * Simulacion_Trifasico_MPC_v12_M6_completo_it10_S71200.scl
+ *
+ * MPC COMPLETO (diseno) con el modelo corregido tpsep_v12 y la sintonia final, para la CPU 1212C.
+ * QP de 19 variables y 72 restricciones (KWIK), tope de 10 iteraciones, P = 200, M = 6.
+ *  - Codigo: identico a Simulacion_Trifasico_MPC_v8_M6_it10_opt_S71200_v2b.scl (el de los 255 ms).
+ *  - Constantes: las mismas de Simulacion_Trifasico_MPC_v12_M6_caja_S71200.scl (repositorio v3.2.0,
+ *    TPSEP_MPC_v12.mat). Linv, que el MPC de cotas no usa, es inv(chol(H,'lower')) con H = inv(Hinv).
+ *  - Apertura nominal 51.665 / 18.611 / 45.062 % (antes 65.613 / 23.799 / 47.436 %).
+ *  USAR EN UN PROYECTO APARTE: tiene los mismos nombres de bloque (MPC_Control, mpc_clipping_MPC,
+ *  mpcblock_refmd_MPC, PLCGlobalVarMPC) que el MPC de cotas y lo sobrescribe al importarlo.
+ *  LLAMAR DESDE UN OB CICLICO DE 100 ms. Requiere el DB global Diag_HIL.
+ *
+ * --- Cabecera de la version base ---
+ * Simulacion_Trifasico_MPC_v8_M6_it10_opt_S71200.scl
+ *
+ * Base: Simulacion_Trifasico_MPC_v8_M6_it10_opt_OB100ms_DIAG.scl (PLC Coder 24.1,
+ * variante f: Parametros_MPC_v8, M = 6, P = 200, tope de 10 iteraciones, Kr 18x3,
+ * divisor desactivado, instrumentacion [DIAG] con RUNTIME).
+ *
+ * MODIFICADO para S7-1200 (memoria de trabajo). La ley de control no cambia:
+ *  1. Kr, Hinv, Ac y Linv pasan a valores iniciales de la declaracion. Se
+ *     elimina el bloque need_init, que las cargaba con 2144 asignaciones.
+ *  2. rseq pasa de 600 a 3 elementos (solo se usan rseq[0..2]) y se elimina
+ *     vseq (201 unos que no se usaban); v sigue valiendo 1.0.
+ *  3. Se eliminan las copias QQ y RR: se leen directamente i0_qr.b_Q y i0_qr.b_R.
+ *  4. Los arreglos de solo lectura pasan de VAR_INPUT (copia en cada llamada)
+ *     a VAR_IN_OUT (referencia): qr.b_A, xgemv.b_A (x se elimina porque en qr
+ *     siempre es el mismo arreglo que b_A), mpc_clipping.b_Mlim
+ *     y b_Mrows, abs_g.x, b_abs.x, maximum2.x.
+ *  5. Bloques con los nombres del proyecto (sufijo _MPC; MPC_3 -> MPC_Control).
+ *  v2 (para bajar del 100 % en la CPU 1212C), resultados identicos:
+ *  6. Ac separada en AcS (SINT, columnas 0..17, valores -1/0/1) y AcSlack (REAL,
+ *     columna 18); cada producto suma la columna 18 al final, en el mismo orden.
+ *  7. Se elimina U: en el lazo se usa -b_H (negacion exacta) y en el arranque
+ *     en caliente se guarda en TL, que se recalcula antes de volver a leerse.
+ *  8. qr factoriza en el sitio sobre RLinv (sin la copia c_A).
+ *  9. RLinv, TL y b_D pasan a VAR_TEMP (4332 B de pila local; limite 6 KB).
+ * 10. d_a pasa de INT a SINT (valores -1/0/1).
+ *  LLAMAR DESDE UN OB CICLICO DE 100 ms. Requiere el DB global Diag_HIL.
+ *
+ * Model name                      : Simulacion_Trifasico_MPC_v6
+ * Model version                   : 1.95
+ * Model creator                   : Ivan
+ * Model last modified by          : Ivan
+ * Model last modified on          : Tue Sep 22 00:34:01 2026
+ * Model sample time               : 0.01s
+ * Subsystem name                  : Simulacion_Trifasico_MPC_v6/MPC_3
+ * Subsystem sample time           : 0.01s
+ * Simulink PLC Coder version      : 24.1 (R2024a) 19-Nov-2023
+ * ST code generated on            : Tue Sep 22 02:35:18 2026
+ *
+ * Target IDE selection            : Siemens TIA Portal
+ * Test Bench included             : No
+ *
+ * MODIFICADO (post-proceso), variante f: Parametros_MPC_v8 con M = 6 y tope de 10 iteraciones (P = 200):
+ *  - Kr reducida de 18x600 a 18x3: 54 operaciones por ejecucion en lugar de 10800.
+ *  - Contador en DB propio: PLCGlobalVarMPC.plc_ts_counter_MPC
+ *  - Divisor desactivado: el MPC ejecuta en cada llamada.
+ *    LLAMAR DESDE UN OB CICLICO DE 100 ms (100000 us).
+ *
+ * MODIFICADO: instrumentacion de tiempo con RUNTIME (lineas marcadas [DIAG]).
+ *  - Mide el paso completo del MPC: estimador + QP + recorte.
+ *  - Registra el estado del QP: iteraciones, llegadas al tope e infactibles.
+ *  - Requiere el DB global Diag_HIL (Diag_HIL.scl) en el proyecto.
+ *  - La ley de control no cambia.
+ *
+ *)
+DATA_BLOCK PLCGlobalVarMPC
+STRUCT 
+    plc_ts_counter_MPC: DINT;
+END_STRUCT
+BEGIN
+END_DATA_BLOCK
+FUNCTION_BLOCK abs_g_MPC
+VAR_OUTPUT
+    y: ARRAY [0..71] OF REAL;
+END_VAR
+VAR_IN_OUT
+    x: ARRAY [0..71] OF REAL;   (* solo lectura *)
+END_VAR
+VAR
+    k: DINT;
+END_VAR
+FOR k := 0 TO 71 DO 
+    y[k] := ABS(x[k]);
+END_FOR;
+END_FUNCTION_BLOCK
+FUNCTION_BLOCK b_abs_MPC
+VAR_OUTPUT
+    y: ARRAY [0..18] OF REAL;
+END_VAR
+VAR_IN_OUT
+    x: ARRAY [0..18] OF REAL;   (* solo lectura *)
+END_VAR
+VAR
+    k: DINT;
+END_VAR
+FOR k := 0 TO 18 DO 
+    y[k] := ABS(x[k]);
+END_FOR;
+END_FUNCTION_BLOCK
+FUNCTION_BLOCK maximum2_MPC
+VAR_INPUT
+    y: REAL;
+END_VAR
+VAR_OUTPUT
+    ex: ARRAY [0..71] OF REAL;
+END_VAR
+VAR_IN_OUT
+    x: ARRAY [0..71] OF REAL;   (* solo lectura *)
+END_VAR
+VAR
+    k: DINT;
+END_VAR
+FOR k := 0 TO 71 DO 
+    ex[k] := MAX(IN1:=x[k], IN2:=y);
+END_FOR;
+END_FUNCTION_BLOCK
+FUNCTION_BLOCK mpc_clipping_MPC
+VAR_INPUT
+    uk: ARRAY [0..2] OF REAL;
+    uk1: ARRAY [0..2] OF REAL;
+    b_uoff: ARRAY [0..2] OF REAL;
+    b_ny: DINT;
+    b_degrees: DINT;
+END_VAR
+VAR_OUTPUT
+    uk_clipped: ARRAY [0..2] OF REAL;
+END_VAR
+VAR_IN_OUT
+    b_Mlim: ARRAY [0..71] OF REAL;   (* solo lectura *)
+    b_Mrows: ARRAY [0..71] OF DINT;  (* solo lectura *)
+END_VAR
+VAR
+    nylim: DINT;
+    umax: ARRAY [0..2] OF REAL;
+    umin: ARRAY [0..2] OF REAL;
+    dumin: ARRAY [0..2] OF REAL;
+    dumax: ARRAY [0..2] OF REAL;
+    iu: DINT;
+    du: REAL;
+    b_i: DINT;
+    tmp: DINT;
+    temp1: BOOL;
+    temp2: BOOL;
+    temp3: BOOL;
+END_VAR
+nylim := (400 * b_ny) + 1200;
+uk_clipped[0] := uk[0];
+umax[0] := 3.4028234663852886E+37;
+umin[0] := -3.4028234663852886E+37;
+dumin[0] := -3.4028234663852886E+37;
+dumax[0] := 3.4028234663852886E+37;
+uk_clipped[1] := uk[1];
+umax[1] := 3.4028234663852886E+37;
+umin[1] := -3.4028234663852886E+37;
+dumin[1] := -3.4028234663852886E+37;
+dumax[1] := 3.4028234663852886E+37;
+uk_clipped[2] := uk[2];
+umax[2] := 3.4028234663852886E+37;
+umin[2] := -3.4028234663852886E+37;
+dumin[2] := -3.4028234663852886E+37;
+dumax[2] := 3.4028234663852886E+37;
+FOR b_i := 0 TO 71 DO 
+    iu := b_Mrows[b_i];
+    temp1 := FALSE;
+    temp2 := FALSE;
+    temp3 := FALSE;
+    IF iu > (nylim - 1200) THEN 
+        IF iu <= (nylim - 1197) THEN 
+            iu := (iu - nylim) + 1199;
+            umax[iu] := b_Mlim[b_i] + b_uoff[iu];
+        ELSE 
+            temp3 := TRUE;
+        END_IF;
+    ELSE 
+        temp3 := TRUE;
+    END_IF;
+    IF temp3 THEN 
+        IF iu > (nylim - 600) THEN 
+            IF iu <= (nylim - 597) THEN 
+                iu := (iu - nylim) + 599;
+                umin[iu] := ( -b_Mlim[b_i]) + b_uoff[iu];
+            ELSE 
+                temp2 := TRUE;
+            END_IF;
+        ELSE 
+            temp2 := TRUE;
+        END_IF;
+    END_IF;
+    IF temp2 THEN 
+        IF iu > nylim THEN 
+            IF iu <= (nylim + 3) THEN 
+                dumax[(iu - nylim) - 1] := b_Mlim[b_i];
+            ELSE 
+                temp1 := TRUE;
+            END_IF;
+        ELSE 
+            temp1 := TRUE;
+        END_IF;
+    END_IF;
+    IF temp1 THEN 
+        tmp := nylim + b_degrees;
+        IF iu > (tmp - 1) THEN 
+            IF iu <= (tmp + 2) THEN 
+                dumin[(iu - nylim) - b_degrees] :=  -b_Mlim[b_i];
+            END_IF;
+        END_IF;
+    END_IF;
+END_FOR;
+du := uk[0] - uk1[0];
+IF du > dumax[0] THEN 
+    uk_clipped[0] := uk1[0] + dumax[0];
+ELSIF du < dumin[0] THEN 
+    uk_clipped[0] := uk1[0] + dumin[0];
+END_IF;
+IF uk_clipped[0] > umax[0] THEN 
+    uk_clipped[0] := umax[0];
+ELSIF uk_clipped[0] < umin[0] THEN 
+    uk_clipped[0] := umin[0];
+END_IF;
+du := uk[1] - uk1[1];
+IF du > dumax[1] THEN 
+    uk_clipped[1] := uk1[1] + dumax[1];
+ELSIF du < dumin[1] THEN 
+    uk_clipped[1] := uk1[1] + dumin[1];
+END_IF;
+IF uk_clipped[1] > umax[1] THEN 
+    uk_clipped[1] := umax[1];
+ELSIF uk_clipped[1] < umin[1] THEN 
+    uk_clipped[1] := umin[1];
+END_IF;
+du := uk[2] - uk1[2];
+IF du > dumax[2] THEN 
+    uk_clipped[2] := uk1[2] + dumax[2];
+ELSIF du < dumin[2] THEN 
+    uk_clipped[2] := uk1[2] + dumin[2];
+END_IF;
+IF uk_clipped[2] > umax[2] THEN 
+    uk_clipped[2] := umax[2];
+ELSIF uk_clipped[2] < umin[2] THEN 
+    uk_clipped[2] := umin[2];
+END_IF;
+END_FUNCTION_BLOCK
+FUNCTION maximum_MPC: REAL
+VAR_INPUT
+    x: ARRAY [0..18] OF REAL;
+END_VAR
+VAR_TEMP
+    k: DINT;
+    x_0: REAL;
+END_VAR
+maximum_MPC := x[0];
+FOR k := 0 TO 17 DO 
+    x_0 := x[k + 1];
+    IF maximum_MPC < x_0 THEN 
+        maximum_MPC := x_0;
+    END_IF;
+END_FOR;
+END_FUNCTION
+FUNCTION_BLOCK DropConstraint_MPC
+VAR_INPUT
+    kDrop: DINT;
+END_VAR
+VAR_IN_OUT
+    iA: ARRAY [0..71] OF BOOL;
+    nA: DINT;
+    iC: ARRAY [0..71] OF DINT;
+END_VAR
+VAR
+    b_i: DINT;
+END_VAR
+IF kDrop > 0 THEN 
+    iA[iC[kDrop - 1] - 1] := FALSE;
+    IF kDrop < nA THEN 
+        b_i := kDrop;
+        WHILE b_i <= (nA - 1) DO
+            iC[b_i - 1] := iC[b_i];
+            b_i := b_i + 1;
+        END_WHILE;
+    END_IF;
+    iC[nA - 1] := 0;
+    nA := nA - 1;
+END_IF;
+END_FUNCTION_BLOCK
+FUNCTION mtimes_MPC: REAL
+VAR_INPUT
+    b_A: ARRAY [0..18] OF REAL;
+    B: ARRAY [0..18] OF REAL;
+END_VAR
+VAR_TEMP
+    k: DINT;
+END_VAR
+mtimes_MPC := 0.0;
+FOR k := 0 TO 18 DO 
+    mtimes_MPC := (b_A[k] * B[k]) + mtimes_MPC;
+END_FOR;
+END_FUNCTION
+FUNCTION xnrm2_MPC: REAL
+VAR_INPUT
+    b_n: DINT;
+    x: ARRAY [0..360] OF REAL;
+    ix0: DINT;
+END_VAR
+VAR_TEMP
+    b_scale: REAL;
+    kend: DINT;
+    absxk: REAL;
+    t: REAL;
+    k: DINT;
+END_VAR
+xnrm2_MPC := 0.0;
+IF b_n >= 1 THEN 
+    IF b_n = 1 THEN 
+        xnrm2_MPC := ABS(x[ix0 - 1]);
+    ELSE 
+        b_scale := 1.1754943508222875E-37;
+        kend := (ix0 + b_n) - 1;
+        k := ix0;
+        WHILE k <= kend DO
+            absxk := ABS(x[k - 1]);
+            IF absxk > b_scale THEN 
+                t := b_scale / absxk;
+                xnrm2_MPC := ((xnrm2_MPC * t) * t) + 1.0;
+                b_scale := absxk;
+            ELSE 
+                t := absxk / b_scale;
+                xnrm2_MPC := (t * t) + xnrm2_MPC;
+            END_IF;
+            k := k + 1;
+        END_WHILE;
+        xnrm2_MPC := b_scale * SQRT(xnrm2_MPC);
+    END_IF;
+END_IF;
+END_FUNCTION
+FUNCTION_BLOCK xgerc_MPC
+VAR_INPUT
+    b_m: DINT;
+    b_n: DINT;
+    alpha1: REAL;
+    ix0: DINT;
+    y: ARRAY [0..18] OF REAL;
+    ia0: DINT;
+END_VAR
+VAR_IN_OUT
+    b_A: ARRAY [0..360] OF REAL;
+END_VAR
+VAR
+    jA: DINT;
+    jy: DINT;
+    temp: REAL;
+    ix: DINT;
+    j: DINT;
+    b_b: DINT;
+    ijA: DINT;
+END_VAR
+IF alpha1 <> 0.0 THEN 
+    jA := ia0 - 1;
+    jy := 0;
+    j := 0;
+    WHILE j <= (b_n - 1) DO
+        IF y[jy] <> 0.0 THEN 
+            temp := y[jy] * alpha1;
+            ix := ix0;
+            ijA := jA;
+            b_b := b_m + jA;
+            WHILE (ijA + 1) <= b_b DO
+                b_A[ijA] := (b_A[ix - 1] * temp) + b_A[ijA];
+                ix := ix + 1;
+                ijA := ijA + 1;
+            END_WHILE;
+        END_IF;
+        jy := jy + 1;
+        jA := jA + 19;
+        j := j + 1;
+    END_WHILE;
+END_IF;
+END_FUNCTION_BLOCK
+FUNCTION_BLOCK xgemv_MPC
+VAR_INPUT
+    b_m: DINT;
+    b_n: DINT;
+    ia0: DINT;
+    ix0: DINT;
+END_VAR
+VAR_IN_OUT
+    y: ARRAY [0..18] OF REAL;
+    b_A: ARRAY [0..360] OF REAL;   (* solo lectura, por referencia; hace tambien de x: en qr siempre x = b_A = c_A *)
+END_VAR
+VAR
+    ix: DINT;
+    b_c: REAL;
+    b_iy: DINT;
+    b_b: DINT;
+    iac: DINT;
+    b_d: DINT;
+    ia: DINT;
+END_VAR
+IF (b_m <> 0) AND (b_n <> 0) THEN 
+    b_iy := 0;
+    WHILE b_iy <= (b_n - 1) DO
+        y[b_iy] := 0.0;
+        b_iy := b_iy + 1;
+    END_WHILE;
+    b_iy := 0;
+    b_b := ((b_n - 1) * 19) + ia0;
+    iac := ia0;
+    WHILE iac <= b_b DO
+        ix := ix0;
+        b_c := 0.0;
+        b_d := (iac + b_m) - 1;
+        ia := iac;
+        WHILE ia <= b_d DO
+            b_c := (b_A[ia - 1] * b_A[ix - 1]) + b_c;
+            ix := ix + 1;
+            ia := ia + 1;
+        END_WHILE;
+        y[b_iy] := y[b_iy] + b_c;
+        b_iy := b_iy + 1;
+        iac := iac + 19;
+    END_WHILE;
+END_IF;
+END_FUNCTION_BLOCK
+FUNCTION_BLOCK qr_MPC
+VAR_OUTPUT
+    b_Q: ARRAY [0..360] OF REAL;
+    b_R: ARRAY [0..360] OF REAL;
+END_VAR
+VAR_IN_OUT
+    b_A: ARRAY [0..360] OF REAL;   (* se factoriza en el sitio: el llamador no vuelve a leer RLinv sin ponerla a cero *)
+END_VAR
+VAR
+    i0_xgemv: xgemv_MPC;
+    i0_xgerc: xgerc_MPC;
+    tau: ARRAY [0..18] OF REAL;
+    itau: DINT;
+    work: ARRAY [0..18] OF REAL;
+    ii: DINT;
+    atmp: REAL;
+    beta1: REAL;
+    knt: DINT;
+    c_lastc: DINT;
+    coltop: DINT;
+    b_coltop: DINT;
+    c_A_0: REAL;
+    a: REAL;
+    exitg1: DINT;
+    exitg2: DINT;
+    temp7: REAL;
+END_VAR
+FOR ii := 0 TO 18 DO 
+    tau[ii] := 0.0;
+    work[ii] := 0.0;
+END_FOR;
+FOR itau := 0 TO 18 DO 
+    ii := (itau * 19) + itau;
+    IF (itau + 1) < 19 THEN 
+        atmp := b_A[ii];
+        tau[itau] := 0.0;
+        beta1 := xnrm2_MPC(b_n := 18 - itau, x := b_A, ix0 := ii + 2);
+        IF beta1 <> 0.0 THEN 
+            c_A_0 := b_A[ii];
+            a := ABS(c_A_0);
+            beta1 := ABS(beta1);
+            IF a < beta1 THEN 
+                a := a / beta1;
+                beta1 := SQRT((a * a) + 1.0) * beta1;
+            ELSIF a > beta1 THEN 
+                beta1 := beta1 / a;
+                beta1 := SQRT((beta1 * beta1) + 1.0) * a;
+            ELSE 
+                beta1 := a * 1.4142135623730951;
+            END_IF;
+            IF c_A_0 >= 0.0 THEN 
+                beta1 :=  -beta1;
+            END_IF;
+            IF ABS(beta1) < 1.1754943508222875E-37 THEN 
+                knt := 0;
+                REPEAT 
+                    exitg1 := 0;
+                    knt := knt + 1;
+                    c_lastc := (ii - itau) + 19;
+                    b_coltop := ii + 1;
+                    WHILE (b_coltop + 1) <= c_lastc DO
+                        b_A[b_coltop] := 3.4028234663852886E+37 * b_A[b_coltop];
+                        b_coltop := b_coltop + 1;
+                    END_WHILE;
+                    beta1 := beta1 * 3.4028234663852886E+37;
+                    atmp := atmp * 3.4028234663852886E+37;
+                    IF ABS(beta1) < 1.1754943508222875E-37 THEN 
+                        IF knt < 20 THEN 
+                            ;
+                            ;
+                        ELSE 
+                            exitg1 := 1;
+                        END_IF;
+                    ELSE 
+                        exitg1 := 1;
+                    END_IF;
+                UNTIL NOT(exitg1 = 0)
+                END_REPEAT;
+                a := ABS(atmp);
+                temp7 := xnrm2_MPC(b_n := 18 - itau, x := b_A, ix0 := ii + 2);
+                beta1 := ABS(temp7);
+                IF a < beta1 THEN 
+                    a := a / beta1;
+                    beta1 := SQRT((a * a) + 1.0) * beta1;
+                ELSIF a > beta1 THEN 
+                    beta1 := beta1 / a;
+                    beta1 := SQRT((beta1 * beta1) + 1.0) * a;
+                ELSE 
+                    beta1 := a * 1.4142135623730951;
+                END_IF;
+                IF atmp >= 0.0 THEN 
+                    beta1 :=  -beta1;
+                END_IF;
+                tau[itau] := (beta1 - atmp) / beta1;
+                atmp := 1.0 / (atmp - beta1);
+                b_coltop := ii + 1;
+                WHILE (b_coltop + 1) <= c_lastc DO
+                    b_A[b_coltop] := atmp * b_A[b_coltop];
+                    b_coltop := b_coltop + 1;
+                END_WHILE;
+                c_lastc := 0;
+                WHILE c_lastc <= (knt - 1) DO
+                    beta1 := beta1 * 1.1754943508222875E-37;
+                    c_lastc := c_lastc + 1;
+                END_WHILE;
+                atmp := beta1;
+            ELSE 
+                tau[itau] := (beta1 - c_A_0) / beta1;
+                atmp := 1.0 / (c_A_0 - beta1);
+                knt := (ii - itau) + 19;
+                c_lastc := ii + 1;
+                WHILE (c_lastc + 1) <= knt DO
+                    b_A[c_lastc] := atmp * b_A[c_lastc];
+                    c_lastc := c_lastc + 1;
+                END_WHILE;
+                atmp := beta1;
+            END_IF;
+        END_IF;
+        b_A[ii] := 1.0;
+        IF tau[itau] <> 0.0 THEN 
+            knt := 19 - itau;
+            c_lastc := (ii - itau) + 18;
+            REPEAT 
+                exitg1 := 0;
+                IF knt > 0 THEN 
+                    IF b_A[c_lastc] = 0.0 THEN 
+                        knt := knt - 1;
+                        c_lastc := c_lastc - 1;
+                    ELSE 
+                        exitg1 := 1;
+                    END_IF;
+                ELSE 
+                    exitg1 := 1;
+                END_IF;
+            UNTIL NOT(exitg1 = 0)
+            END_REPEAT;
+            c_lastc := 18 - itau;
+            REPEAT 
+                exitg2 := 0;
+                IF c_lastc > 0 THEN 
+                    b_coltop := (((c_lastc - 1) * 19) + ii) + 19;
+                    coltop := b_coltop;
+                    REPEAT 
+                        exitg1 := 0;
+                        IF (coltop + 1) <= (b_coltop + knt) THEN 
+                            IF b_A[coltop] <> 0.0 THEN 
+                                exitg1 := 1;
+                            ELSE 
+                                coltop := coltop + 1;
+                            END_IF;
+                        ELSE 
+                            c_lastc := c_lastc - 1;
+                            exitg1 := 2;
+                        END_IF;
+                    UNTIL NOT(exitg1 = 0)
+                    END_REPEAT;
+                    IF exitg1 = 1 THEN 
+                        exitg2 := 1;
+                    END_IF;
+                ELSE 
+                    exitg2 := 1;
+                END_IF;
+            UNTIL NOT(exitg2 = 0)
+            END_REPEAT;
+        ELSE 
+            knt := 0;
+            c_lastc := 0;
+        END_IF;
+        IF knt > 0 THEN 
+            i0_xgemv(b_m := knt, b_n := c_lastc, b_A := b_A, ia0 := ii + 20, ix0 := ii + 1, y := work);
+            i0_xgerc(b_m := knt, b_n := c_lastc, alpha1 :=  -tau[itau], ix0 := ii + 1, y := work, b_A := b_A, ia0 := ii + 20)
+                ;
+        END_IF;
+        b_A[ii] := atmp;
+    ELSE 
+        tau[18] := 0.0;
+    END_IF;
+END_FOR;
+FOR itau := 0 TO 18 DO 
+    ii := 0;
+    WHILE ii <= itau DO
+        b_R[ii + (19 * itau)] := b_A[(19 * itau) + ii];
+        ii := ii + 1;
+    END_WHILE;
+    ii := itau + 1;
+    WHILE (ii + 1) < 20 DO
+        b_R[ii + (19 * itau)] := 0.0;
+        ii := ii + 1;
+    END_WHILE;
+    work[itau] := 0.0;
+END_FOR;
+FOR ii := 18 TO 0 BY -1 DO 
+    knt := ((ii * 19) + ii) + 20;
+    IF (ii + 1) < 19 THEN 
+        b_A[knt - 20] := 1.0;
+        IF tau[ii] <> 0.0 THEN 
+            c_lastc := 19 - ii;
+            b_coltop := knt - ii;
+            REPEAT 
+                exitg1 := 0;
+                IF c_lastc > 0 THEN 
+                    IF b_A[b_coltop - 2] = 0.0 THEN 
+                        c_lastc := c_lastc - 1;
+                        b_coltop := b_coltop - 1;
+                    ELSE 
+                        exitg1 := 1;
+                    END_IF;
+                ELSE 
+                    exitg1 := 1;
+                END_IF;
+            UNTIL NOT(exitg1 = 0)
+            END_REPEAT;
+            b_coltop := 18 - ii;
+            REPEAT 
+                exitg2 := 0;
+                IF b_coltop > 0 THEN 
+                    coltop := ((b_coltop - 1) * 19) + knt;
+                    itau := coltop;
+                    REPEAT 
+                        exitg1 := 0;
+                        IF itau <= ((coltop + c_lastc) - 1) THEN 
+                            IF b_A[itau - 1] <> 0.0 THEN 
+                                exitg1 := 1;
+                            ELSE 
+                                itau := itau + 1;
+                            END_IF;
+                        ELSE 
+                            b_coltop := b_coltop - 1;
+                            exitg1 := 2;
+                        END_IF;
+                    UNTIL NOT(exitg1 = 0)
+                    END_REPEAT;
+                    IF exitg1 = 1 THEN 
+                        exitg2 := 1;
+                    END_IF;
+                ELSE 
+                    exitg2 := 1;
+                END_IF;
+            UNTIL NOT(exitg2 = 0)
+            END_REPEAT;
+        ELSE 
+            c_lastc := 0;
+            b_coltop := 0;
+        END_IF;
+        IF c_lastc > 0 THEN 
+            i0_xgemv(b_m := c_lastc, b_n := b_coltop, b_A := b_A, ia0 := knt, ix0 := knt - 19, y := work);
+            i0_xgerc(b_m := c_lastc, b_n := b_coltop, alpha1 :=  -tau[ii], ix0 := knt - 19, y := work, b_A := b_A, ia0 := knt)
+                ;
+        END_IF;
+        c_lastc := (knt - ii) - 1;
+        b_coltop := knt - 19;
+        WHILE (b_coltop + 1) <= c_lastc DO
+            b_A[b_coltop] := ( -tau[ii]) * b_A[b_coltop];
+            b_coltop := b_coltop + 1;
+        END_WHILE;
+    END_IF;
+    b_A[knt - 20] := 1.0 - tau[ii];
+    c_lastc := 0;
+    WHILE c_lastc <= (ii - 1) DO
+        b_A[(knt - c_lastc) - 21] := 0.0;
+        c_lastc := c_lastc + 1;
+    END_WHILE;
+END_FOR;
+FOR ii := 0 TO 360 DO 
+    b_Q[ii] := b_A[ii];
+END_FOR;
+END_FUNCTION_BLOCK
+FUNCTION b_norm_MPC: REAL
+VAR_INPUT
+    x: ARRAY [0..18] OF REAL;
+END_VAR
+VAR_TEMP
+    b_scale: REAL;
+    absxk: REAL;
+    t: REAL;
+    k: DINT;
+END_VAR
+b_norm_MPC := 0.0;
+b_scale := 1.1754943508222875E-37;
+FOR k := 0 TO 18 DO 
+    absxk := ABS(x[k]);
+    IF absxk > b_scale THEN 
+        t := b_scale / absxk;
+        b_norm_MPC := ((b_norm_MPC * t) * t) + 1.0;
+        b_scale := absxk;
+    ELSE 
+        t := absxk / b_scale;
+        b_norm_MPC := (t * t) + b_norm_MPC;
+    END_IF;
+END_FOR;
+b_norm_MPC := b_scale * SQRT(b_norm_MPC);
+END_FUNCTION
+FUNCTION_BLOCK mpcblock_refmd_MPC
+VAR_INPUT
+    b_ref: ARRAY [0..2] OF REAL;
+    b_yoff: ARRAY [0..2] OF REAL;
+    b_RYscale: ARRAY [0..2] OF REAL;
+END_VAR
+VAR_OUTPUT
+    rseq: ARRAY [0..2] OF REAL;   (* antes 0..599: solo se usan rseq[0..2] *)
+    v: REAL;
+END_VAR
+VAR
+    b_i: DINT;
+    ref_0: REAL;
+    ref_1: REAL;
+    ref_2: REAL;
+    b_RYscale_0: REAL;
+    b_RYscale_1: REAL;
+    b_RYscale_2: REAL;
+    b_yoff_0: REAL;
+    b_yoff_1: REAL;
+    b_yoff_2: REAL;
+END_VAR
+ref_0 := b_ref[0];
+ref_1 := b_ref[1];
+ref_2 := b_ref[2];
+b_RYscale_0 := b_RYscale[0];
+b_RYscale_1 := b_RYscale[1];
+b_RYscale_2 := b_RYscale[2];
+b_yoff_0 := b_yoff[0];
+b_yoff_1 := b_yoff[1];
+b_yoff_2 := b_yoff[2];
+FOR b_i := 0 TO 0 DO    (* solo rseq[0..2] se usa *)
+    rseq[b_i * 3] := (ref_0 * b_RYscale_0) - b_yoff_0;
+    rseq[(b_i * 3) + 1] := (ref_1 * b_RYscale_1) - b_yoff_1;
+    rseq[(b_i * 3) + 2] := (ref_2 * b_RYscale_2) - b_yoff_2;
+END_FOR;
+v := 1.0;
+END_FUNCTION_BLOCK
+FUNCTION rt_floord_MPC: REAL
+VAR_INPUT
+    u: REAL;
+END_VAR
+rt_floord_MPC := DINT_TO_REAL(TRUNC(u));
+IF u = rt_floord_MPC THEN 
+    rt_floord_MPC := u;
+ELSIF u < 0.0 THEN 
+    rt_floord_MPC := rt_floord_MPC - 1.0;
+END_IF;
+END_FUNCTION
+FUNCTION_BLOCK MPC_Control
+VAR_INPUT
+    ssMethodType: INT;
+    moorx: ARRAY [0..2] OF REAL;
+    b_ref: ARRAY [0..2] OF REAL;
+END_VAR
+VAR_OUTPUT
+    mv: ARRAY [0..2] OF REAL;
+END_VAR
+VAR
+    Memory_PreviousInput: ARRAY [0..71] OF BOOL;
+    last_x_PreviousInput: ARRAY [0..6] OF REAL;
+    last_mv_DSTATE: ARRAY [0..2] OF REAL;
+    MathFunction: ARRAY [0..2] OF REAL;
+    MathFunction1: ARRAY [0..2] OF REAL;
+    MathFunction2: ARRAY [0..2] OF REAL;
+    c_last_x_InitialCond: ARRAY [0..6] OF REAL := [0.47374550049727165,0.8,0.72,255106.009,0.0,0.0,0.0];
+    MPC_3_b_myoff: ARRAY [0..2] OF REAL := [0.8,0.72,3.7];
+    MPC_3_b_RYscale: ARRAY [0..2] OF REAL := [1.0,1.0,0.1];
+    MPC_3_b_xoff: ARRAY [0..6] OF REAL := [0.47374550049727165,0.8,0.72,255106.009,0.0,0.0,0.0];
+    b_a: ARRAY [0..20] OF REAL := [0.0,0.0,0.0,1.0,0.0,0.0,0.0,1.0,0.0,0.0,0.0,1.4503774389728313E-5,0.0,0.0,0.0,0.0,0.0,0.0,0.0,
+        0.0,0.0];
+    MPC_3_c_a: ARRAY [0..20] OF REAL := [-0.09728024508328399,0.11543322729250059,0.0012218132959097708,1635.2790675284052,3.2316148023577846,-2.117551385637012,
+        -0.7195400869893617,0.13374953874253923,0.0012218132959095588,0.0705277113965451,347.00707915925665,0.023946346597592403,
+        1.3378026295845036,-3.799853349922579,0.05167685940046934,0.023717718659678533,0.0050329123877630175,15360.951877903073,
+        2.008495778427427,2.9014837924307626,1.0573004405352784];
+    d_a: ARRAY [0..215] OF SINT := [-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,0,0,0,0,0,0,0,0,0,
+        0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,1,0,0,1,0,0,1,0,0,
+        1,0,0,1,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-1,0,0,-1,0,0,-1,0,0,-1,
+        0,0,-1,0,0,-1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+        0,0,0];
+    MPC_3_b_Mlim: ARRAY [0..71] OF REAL := [0.47335131550125387,0.8038934826456938,0.5393789478980587,0.47335131550125387,0.8038934826456938,0.5393789478980587,
+        0.47335131550125387,0.8038934826456938,0.5393789478980587,0.47335131550125387,0.8038934826456938,0.5393789478980587,
+        0.47335131550125387,0.8038934826456938,0.5393789478980587,0.47335131550125387,0.8038934826456938,0.5393789478980587,
+        0.4966486844987461,0.16610651735430612,0.43062105210194124,0.4966486844987461,0.16610651735430612,0.43062105210194124,
+        0.4966486844987461,0.16610651735430612,0.43062105210194124,0.4966486844987461,0.16610651735430612,0.43062105210194124,
+        0.4966486844987461,0.16610651735430612,0.43062105210194124,0.4966486844987461,0.16610651735430612,0.43062105210194124,
+        0.035,0.015,0.03,0.035,0.015,0.03,
+        0.035,0.015,0.03,0.035,0.015,0.03,
+        0.035,0.015,0.03,0.035,0.015,0.03,
+        0.035,0.015,0.03,0.035,0.015,0.03,
+        0.035,0.015,0.03,0.035,0.015,0.03,
+        0.035,0.015,0.03,0.035,0.015,0.03];
+    MPC_3_b_Kx: ARRAY [0..125] OF REAL := [-10373.348266804482,-14423.227759286077,-5144.556978632378,0.0004342500026116383,-3096.2025686450306,-1853.063680519416,
+        -6.307134918892489,-63016.901143717514,-62975.15815809327,-34156.75348086518,0.006468783556003334,-10304.105216663063,
+        -10317.412558136457,42.16514139207865,309.51493207673735,346.10053604090524,150.19402920602025,-0.001898885686858111,
+        -25.820032413937323,-38.446807324727544,-32.998196370261795,-10244.071721147451,-14253.782865050978,-5072.630797109566,
+        0.00042786938863202873,-3066.010147808888,-1832.1191312231986,-6.309616894545285,-62532.55022087419,-62491.384019245364,
+        -33817.771898258696,0.006427156347890183,-10235.130528247826,-10248.267350403095,41.91792584077077,305.00759011687086,
+        341.0517272119368,147.8153382549654,-0.0018797971458914802,-26.046172704142737,-38.50685778818564,-32.7525980823156,
+        -10115.592260321184,-14085.33400943764,-5001.335746226525,0.0004215197692484518,-3035.9206662523293,-1811.2779481969192,
+        -6.311330041781179,-62048.18432694907,-62007.589559350155,-33480.47075122676,0.006385432747257154,-10166.147647835638,
+        -10179.115175861625,41.670726240396704,300.5413644088547,336.04937526223137,145.46298335165733,-0.0018608064860482522,
+        -26.264811961515978,-38.56063065735999,-32.50698149614074,-9987.913126935953,-13917.884453279928,-4930.669803490015,
+        0.0004152016608997009,-3005.935054798986,-1790.5405963748265,-6.312280120437665,-61563.83462455688,-61523.80596689955,
+        -33144.85020561061,0.006343614973641901,-10097.156717992017,-10109.956177396734,41.42353037626619,296.11615336276685,
+        331.09335269793803,143.13679882502086,-0.0018419136934667928,-26.475998880074773,-38.60817493218056,-32.26135921678255,
+        -9861.037491840036,-13751.437385656587,-4860.630937725878,0.0004089155755204007,-2976.054245689589,-1769.9075420624877,
+        -6.312472864109538,-61079.53215519501,-61040.06430924609,-32810.91042701491,0.0063017052622831495,-10028.157943646049,
+        -10040.790560193207,41.176326320430206,291.73185337073517,326.18352999885195,140.83661924262967,-0.0018231187541113297,
+        -26.679782286361235,-38.649539681656066,-32.01574384880736,-9734.968454157675,-13585.995923929304,-4791.217109044272,
+        0.00040266202048002114,-2946.2791724178765,-1749.3792527726837,-6.311913980895983,-60595.30783971625,-60556.39553307592,
+        -32478.65158080642,0.006259705864051459,-9959.151591837992,-9971.618591483559,40.929102433701104,287.38835882243643,
+        321.3197756339125,138.5622794119465,-0.0018044216537717482,-26.876211142777958,-38.684774047189265,-31.77014799628576];
+    MPC_3_b_Ku1: ARRAY [0..53] OF REAL := [823.6843960379252,2740.322581375263,6.866701803600897,2740.322581375263,16285.017377884904,-45.906018528126836,
+        6.866701803600897,-45.90601852812683,36.1913945867503,815.6535524860282,2706.9960003266847,6.8694039792972665,
+        2721.9791258074815,16163.734300452707,-45.63687009641038,6.926842624252315,-45.00042854084137,35.92267885468692,
+        807.6500850940615,2673.865023069496,6.871269116378656,2703.633491621202,16042.44562676737,-45.36773903078918,
+        6.98498858467847,-44.10529057399213,35.6539432009822,799.6742414096744,2640.930462514745,6.8723034856934,
+        2685.2857167309753,15921.157513260592,-45.098612032889854,7.041152634797235,-43.22056599656127,35.38520134899684,
+        791.7262693573854,2608.193118046598,6.872513329518892,2666.9358556366124,15799.876116474521,-44.829476116519686,
+        7.095347759770658,-42.34621575596328,35.116467021570045,783.8064171949435,2575.6537754670167,6.871904862374955,
+        2648.583979356065,15678.607593057848,-44.56031860986625,7.147586980892159,-41.482200379812014,34.847753941001294];
+    MPC_3_b_Kr: ARRAY [0..53] OF REAL := [4051.4075278674454,5152.342286125571,93.07455416040446,-36.65771201042435,34203.02153127673,133.67108227473182,
+        -36.57286128294972,-150.32559926193824,133.3843298106791,4011.224278750321,5080.321420413923,92.15849143366499,
+        -36.114968347033965,33863.69536667289,132.35558817325844,-36.03128280927393,-147.9443269070645,132.07121071067112,
+        3971.240034226701,5008.932241098417,91.24685962753377,-35.577578692094505,33526.04962174463,131.04645539276797,
+        -35.49504866491442,-145.58942029452223,130.7644481520615,3931.4548129795585,4938.172727995171,90.33966021524083,
+        -35.04551709803124,33190.0844798238,129.7436860588834,-34.964132921910846,-143.26071364391993,129.46404419072377,
+        3891.8686336994424,4868.0408522009575,89.43689467044874,-34.51875760851568,32855.800124006,128.44728229792486,
+        -34.43850964383385,-140.9580414123167,128.17000088320535,3852.4815150844906,4798.5345760582795,88.53856446725244,
+        -33.997274258462454,32523.196737149257,127.15724623690978,-33.918152885782,-138.68123829546846,126.88232028672769];   (* Kr reducida 18x3 *)
+    MPC_3_b_Hinv: ARRAY [0..360] OF REAL := [0.16939372426726193,-0.00039916538621753917,-0.0001873073077722561,-0.036865873200530586,-0.00027486919225172914,-0.00011753603463723371,
+        -0.035637717716094953,-0.00015056735899245373,-4.7943103452094234e-05,-0.03443239286302622,-2.6271667375104754e-05,2.1035512551043757e-05,
+        -0.03325221356001108,9.799797313310542e-05,8.909091035646263e-05,-0.032098566857936606,0.00022221114890322055,0.00015603601697117676,
+        0.0,-0.00039916538621753917,0.010440085266838527,-1.711779792988529e-05,-0.00022486791684831573,-0.0023956904248872177,
+        -1.6126232522701032e-05,-5.590725439175605e-05,-0.002263121306813212,-1.4962831501836333e-05,0.00010779232765514966,-0.002132051398452193,
+        -1.366869118864587e-05,0.00026633532417519486,-0.00200293787946794,-1.2273745103487321e-05,0.000419842779321393,-0.001876068277677865,
+        -1.0797786437357514e-05,0.0,-0.0001873073077722561,-1.711779792988529e-05,0.305106980103629,-0.00012175369120122382,
+        -5.177168633348107e-06,-0.06295219536800085,-5.650653658058362e-05,6.716073755199059e-06,-0.062141733323380736,7.977300943332808e-06,
+        1.852212313669535e-05,-0.061364352608430976,7.136749719617426e-05,3.021276507796726e-05,-0.060620590372963946,0.00013345662698200766,
+        4.177005326154339e-05,-0.05991068689934149,0.0,-0.036865873200530586,-0.00022486791684831573,-0.00012175369120122382,
+        0.17143187047444985,-0.00015806684122506273,-8.192786495688307e-05,-0.03523931454458041,-9.123083041233864e-05,-4.171237977310993e-05,
+        -0.03441812139965653,-2.43517815329531e-05,-1.565070692123498e-06,-0.033614337715111624,4.256484762072808e-05,3.8181823526833626e-05,
+        -0.03282951442769734,0.00010950224110906192,7.731821403506455e-05,0.0,-0.00027486919225172914,-0.0023956904248872177,
+        -5.177168633348107e-06,-0.00015806684122506273,0.010658937766555547,-5.441369531158524e-06,-4.4592980671211164e-05,-0.0022244671616743973,
+        -5.544768222495402e-06,6.557111956678545e-05,-0.0021391639599250022,-5.529105064001562e-06,0.00017247377518300587,-0.0020548379109224155,
+        -5.425286406804423e-06,0.00027618225925539323,-0.0019717973690544176,-5.253977254186627e-06,0.0,-0.00011753603463723371,
+        -1.6126232522701032e-05,-0.06295219536800085,-8.192786495688307e-05,-5.441369531158524e-06,0.30651199055039074,-4.598055551108485e-05,
+        5.260594347998015e-06,-0.06167696649569699,-1.016641560838369e-05,1.5938005359899257e-05,-0.06099505154930461,2.516780641012192e-05,
+        2.6560804529830214e-05,-0.06034473884731624,5.979825409190428e-05,3.710931732582092e-05,-0.05972632627863237,0.0,
+        -0.035637717716094953,-5.590725439175605e-05,-5.650653658058362e-05,-0.03523931454458041,-4.4592980671211164e-05,-4.598055551108485e-05,
+        0.17265725678009047,-3.32624433572158e-05,-3.5232324972391564e-05,-0.03441071417417771,-2.188317261600607e-05,-2.400240090081274e-05,
+        -0.03398113238964867,-1.0445168173735926e-05,-1.2646490920104705e-05,-0.03356301849903781,1.0493109293654405e-06,-1.397808629085946e-06,
+        0.0,-0.00015056735899245373,-0.002263121306813212,6.716073755199059e-06,-9.123083041233864e-05,-0.0022244671616743973,
+        5.260594347998015e-06,-3.32624433572158e-05,0.010783538254672537,3.889198232548582e-06,2.3348059743667618e-05,-0.0021461442272886306,
+        2.6252012970287744e-06,7.859280363063903e-05,-0.002106617697092798,1.4367257632383562e-06,0.0001324852774464325,-0.002067418048725482,
+        3.022355106562002e-07,0.0,-4.7943103452094234e-05,-1.4962831501836333e-05,-0.062141733323380736,-4.171237977310993e-05,
+        -5.544768222495402e-06,-0.06167696649569699,-3.5232324972391564e-05,3.889198232548582e-06,0.3076598847505993,-2.8250435318678693e-05,
+        1.3362696213828806e-05,-0.06065524241564234,-2.113016656869329e-05,2.2843782825165447e-05,-0.06009809012409675,-1.4112029867526912e-05,
+        3.2311020719964105e-05,-0.05957089433525969,0.0,-0.03443239286302622,0.00010779232765514966,7.977300943332808e-06,
+        -0.03441812139965653,6.557111956678545e-05,-1.016641560838369e-05,-0.03441071417417771,2.3348059743667618e-05,-2.8250435318678693e-05,
+        0.1730990131944307,-1.88678199654189e-05,-4.603816405013551e-05,-0.03435086907576068,-6.104646640736847e-05,-6.316958275776212e-05,
+        -0.03429749579305332,-0.00010317461399160414,-7.990113347156025e-05,0.0,-2.6271667375104754e-05,-0.002132051398452193,
+        1.852212313669535e-05,-2.43517815329531e-05,-0.0021391639599250022,1.5938005359899257e-05,-2.188317261600607e-05,-0.0021461442272886306,
+        1.3362696213828806e-05,-1.88678199654189e-05,0.010816554113341788,1.0817431842188163e-05,-1.532127946695505e-05,-0.002157955460144845,
+        8.335067730299075e-06,-1.1283873576185904e-05,-0.0021626260485463193,5.893200764701206e-06,0.0,2.1035512551043757e-05,
+        -1.366869118864587e-05,-0.061364352608430976,-1.565070692123498e-06,-5.529105064001562e-06,-0.06099505154930461,-2.400240090081274e-05,
+        2.6252012970287744e-06,-0.06065524241564234,-4.603816405013551e-05,1.0817431842188163e-05,0.30855774665439406,-6.731218807763435e-05,
+        1.9080893090212925e-05,-0.05987990582843218,-8.80818581861363e-05,2.739235312271079e-05,-0.059443704582802626,0.0,
+        -0.03325221356001108,0.00026633532417519486,7.136749719617426e-05,-0.033614337715111624,0.00017247377518300587,2.516780641012192e-05,
+        -0.03398113238964867,7.859280363063903e-05,-2.113016656869329e-05,-0.03435086907576068,-1.532127946695505e-05,-6.731218807763435e-05,
+        0.172786410056406,-0.00010926606432934229,-0.00011304258448491887,-0.03503045124886925,-0.00020320820556594472,-0.00015786180211483917,
+        0.0,9.799797313310542e-05,-0.00200293787946794,3.021276507796726e-05,4.256484762072808e-05,-0.0020548379109224155,
+        2.6560804529830214e-05,-1.0445168173735926e-05,-0.002106617697092798,2.2843782825165447e-05,-6.104646640736847e-05,-0.002157955460144845,
+        1.9080893090212925e-05,-0.00010926606432934229,0.010760844821692504,1.53025934150163e-05,-0.0001551496050273393,-0.002256952749252627,
+        1.1551321211902649e-05,0.0,8.909091035646263e-05,-1.2273745103487321e-05,-0.060620590372963946,3.8181823526833626e-05,
+        -5.425286406804423e-06,-0.06034473884731624,-1.2646490920104705e-05,1.4367257632383562e-06,-0.06009809012409675,-6.316958275776212e-05,
+        8.335067730299075e-06,-0.05987990582843218,-0.00011304258448491887,1.53025934150163e-05,0.3092127257961043,-0.00016179935715033867,
+        2.238141740361648e-05,-0.059343780076650664,0.0,-0.032098566857936606,0.000419842779321393,0.00013345662698200766,
+        -0.03282951442769734,0.00027618225925539323,5.979825409190428e-05,-0.03356301849903781,0.0001324852774464325,-1.4112029867526912e-05,
+        -0.03429749579305332,-1.1283873576185904e-05,-8.80818581861363e-05,-0.03503045124886925,-0.0001551496050273393,-0.00016179935715033867,
+        0.17174884998808104,-0.0002991062287207644,-0.00023482902486222107,0.0,0.00022221114890322055,-0.001876068277677865,
+        4.177005326154339e-05,0.00010950224110906192,-0.0019717973690544176,3.710931732582092e-05,1.0493109293654405e-06,-0.002067418048725482,
+        3.2311020719964105e-05,-0.00010317461399160414,-0.0021626260485463193,2.739235312271079e-05,-0.00020320820556594472,-0.002256952749252627,
+        2.238141740361648e-05,-0.0002991062287207644,0.010619449154031246,1.731836295707187e-05,0.0,0.00015603601697117676,
+        -1.0797786437357514e-05,-0.05991068689934149,7.731821403506455e-05,-5.253977254186627e-06,-0.05972632627863237,-1.397808629085946e-06,
+        3.022355106562002e-07,-0.05957089433525969,-7.990113347156025e-05,5.893200764701206e-06,-0.059443704582802626,-0.00015786180211483917,
+        1.1551321211902649e-05,-0.059343780076650664,-0.00023482902486222107,1.731836295707187e-05,0.3096320269690286,0.0,
+        0.0,0.0,0.0,0.0,0.0,0.0,
+        0.0,0.0,0.0,0.0,0.0,0.0,
+        0.0,0.0,0.0,0.0,0.0,0.0,
+        9.999999999999997e-06];
+    (* Ac (72 x 19, por columnas) separada: columnas 0..17 solo valen -1, 0 o 1 *)
+    AcS: ARRAY [0..1295] OF SINT := [-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,-1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,
+        0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,-1,
+        0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,1,0,
+        0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,-1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-1,0,0,-1,
+        0,0,-1,0,0,-1,0,0,-1,0,0,0,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,0,0,0,-1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,
+        0,0,0,0,0,0,0,0,0,0,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,0,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,0,0,0,-1,0,0,0,0,0,0,0,
+        0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,0,0,0,1,0,0,1,0,0,1,0,0,
+        1,0,0,1,0,0,0,0,0,-1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-1,0,0,-1,0,0,-1,0,0,-1,
+        0,0,0,0,0,0,0,0,1,0,0,1,0,0,1,0,0,1,0,0,0,0,0,0,0,0,-1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,
+        0,0,0,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,0,0,0,0,0,0,1,0,0,1,0,0,1,0,0,1,0,0,0,0,0,0,0,0,-1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+        0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-1,0,0,-1,0,0,-1,0,0,-1,0,0,0,0,0,0,0,0,1,0,0,1,0,0,1,0,0,1,0,0,0,0,0,0,0,
+        0,-1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-1,0,0,-1,0,0,-1,0,0,0,0,0,0,0,0,0,0,0,1,
+        0,0,1,0,0,1,0,0,0,0,0,0,0,0,0,0,0,-1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-1,0,0,
+        -1,0,0,-1,0,0,0,0,0,0,0,0,0,0,0,1,0,0,1,0,0,1,0,0,0,0,0,0,0,0,0,0,0,-1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,
+        0,0,0,0,0,0,0,0,0,0,0,0,0,-1,0,0,-1,0,0,-1,0,0,0,0,0,0,0,0,0,0,0,1,0,0,1,0,0,1,0,0,0,0,0,0,0,0,0,0,0,-1,0,0,0,0,0,0,0,
+        0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-1,0,0,-1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,1,0,0,0,0,0,0,0,
+        0,0,0,0,0,0,0,-1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-1,0,0,-1,0,0,0,0,0,0,0,0,0,
+        0,0,0,0,0,1,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+        0,0,-1,0,0,-1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,
+        0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-1,0,0,0,
+        0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,
+        0,0,0,0,0,0,0,0,0,0,0,-1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-1,0,0,0,0,0,0,0,0,0,
+        0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1];
+    AcSlack: ARRAY [0..71] OF REAL := [0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,
+        0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,
+        0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0];   (* columna 18: holgura *)
+    MPC_3_b_uoff: ARRAY [0..2] OF REAL := [0.5166486844987461,0.1861065173543061,0.45062105210194126];
+    MPC_3_b_Mrows: ARRAY [0..71] OF DINT := [1201,1202,1203,1204,1205,1206,1207,1208,1209,1210,1211,1212,1213,1214,1215,1216,1217,
+        1218,1801,1802,1803,1804,1805,1806,1807,1808,1809,1810,1811,1812,1813,1814,1815,1816,1817,1818,2401,2402,2403,2404,
+        2405,2406,2407,2408,2409,2410,2411,2412,2413,2414,2415,2416,2417,2418,2419,2420,2421,2422,2423,2424,2425,2426,2427,
+        2428,2429,2430,2431,2432,2433,2434,2435,2436];
+    MPC_3_b_Linv: ARRAY [0..360] OF REAL := [0.03474184076226334,-0.038716402844340865,-0.006372375828971578,-0.3176396767090183,-0.0020884308783408476,-0.0005916425892659721,
+        -0.1834392150293683,-0.000878003378264824,-0.00017352947346559118,-0.1285837425526001,2.879783401732121e-05,7.844734343152794e-06,
+        -0.09777654911659242,0.0010290684686776672,0.00014649544458485733,-0.0774396382274343,0.0021562435449938738,0.00028041543690158826,
+        0.0,0.0,0.011705437751999797,0.001521182518301218,-0.00042301786942282126,-0.07945856795860462,
+        0.00011179694373788935,0.00015803759504806812,-0.045688031208541244,1.850658149432484e-05,0.00040619082063961216,-0.03171545675617169,
+        -8.088929742206277e-06,0.0006370699687993762,-0.02368160734832234,-1.7155407118412527e-05,0.0008855743743938349,-0.018205286803056317,
+        -1.9404917275959036e-05,0.0,0.0,0.0,0.16179600133348276,-0.0016583048589891363,
+        0.0018590710894610956,-0.4046235146833093,-0.0004903891064691959,0.0007840147638769932,-0.23907474128853104,-0.00016092963417870145,
+        0.0005501140804274213,-0.17028478061452454,3.9475876590084446e-05,0.00046994967764818485,-0.1321182823721452,0.00021546099439408436,
+        0.00043785223701826094,-0.10766668983259456,0.0,0.0,0.0,0.0,
+        0.32407898755608366,-0.0012720680501625006,-0.0006650574508214397,-0.18333138120951745,-0.0008371580447831651,-0.00025769842735329603,
+        -0.1292517654805563,-0.00039903889351725085,-9.448103404115978e-05,-0.09904364553482595,0.00023698416670456598,2.4452765380519748e-05,
+        -0.07921124538351855,0.001062563468719258,0.0001389501038922761,0.0,0.0,0.0,
+        0.0,0.0,0.08100619854385695,0.00017094841364813195,-6.746307615131168e-05,-0.04582602351183326,
+        5.162325275182236e-05,0.0001390189801082715,-0.03217423412935462,1.3412455834190123e-05,0.00032518358141658983,-0.02439596995159948,
+        -2.556964286998445e-06,0.0005324203936878398,-0.019134241143747927,-9.442027269140156e-06,0.0,0.0,
+        0.0,0.0,0.0,0.0,0.4387837157977409,-0.0005816785027764285,
+        0.0007270322780529139,-0.23762161722681252,-0.00028206952969689667,0.0005004324765548295,-0.16937959854319065,-0.0001107008153105835,
+        0.00042291472214111273,-0.131548220729007,3.774056423500778e-05,0.00039252457502910213,-0.10733537168562382,0.0,
+        0.0,0.0,0.0,0.0,0.0,0.0,
+        0.3730240185568405,-0.0007852654448923462,-0.00034133987420735675,-0.12994130262619258,-0.0008039685902162534,-0.00019652362234124683,
+        -0.10032308270412053,-0.0005223121898974431,-9.746551599080064e-05,-0.08098873222267286,1.018323059851218e-05,-2.512029754804306e-06,
+        0.0,0.0,0.0,0.0,0.0,0.0,
+        0.0,0.0,0.0931973522653699,8.479309526213951e-05,-0.00012817496926172166,-0.032631075066269076,
+        3.495166827668864e-05,1.3244610542739367e-05,-0.02510891984145942,1.2070115098733578e-05,0.00017918582001047665,-0.020062143468246002,
+        5.431534616107182e-07,0.0,0.0,0.0,0.0,0.0,
+        0.0,0.0,0.0,0.0,0.5006145940808117,-0.00040344553903098933,
+        0.00045039256193688605,-0.16855634698925845,-0.0002613580800369273,0.0003749864532758052,-0.13104182836153375,-0.00014064991736948324,
+        0.0003458777311223995,-0.1070560418414255,0.0,0.0,0.0,0.0,
+        0.0,0.0,0.0,0.0,0.0,0.0,
+        0.3948667408667032,-0.0011860925038865964,-0.00029762908213601424,-0.10160982153977838,-0.0012489995041000208,-0.0002187704560000963,
+        -0.08276827968244498,-0.0010011590225200574,-0.00014359191990569842,0.0,0.0,0.0,
+        0.0,0.0,0.0,0.0,0.0,0.0,
+        0.0,0.0,0.09853688314047791,5.658848267079692e-05,-0.0002987616031277234,-0.025816646106626578,
+        2.6774005063533863e-05,-0.00017419479047207098,-0.020986041182599592,1.0590788583741886e-05,0.0,0.0,
+        0.0,0.0,0.0,0.0,0.0,0.0,
+        0.0,0.0,0.0,0.0,0.5292347893457584,-0.0004118685083962653,
+        0.0003263916339783923,-0.13059751087084484,-0.00031924384048981125,0.00029807814066473394,-0.1068274666015769,0.0,
+        0.0,0.0,0.0,0.0,0.0,0.0,
+        0.0,0.0,0.0,0.0,0.0,0.0,
+        0.4069777440036747,-0.0019433944339676996,-0.00033870860218714483,-0.08454386911461163,-0.0019718387404478836,-0.00028369659178281394,
+        0.0,0.0,0.0,0.0,0.0,0.0,
+        0.0,0.0,0.0,0.0,0.0,0.0,
+        0.0,0.0,0.10139474046609372,4.162418233488058e-05,-0.0005277484352909818,-0.021901386841509767,
+        2.0759109642182017e-05,0.0,0.0,0.0,0.0,0.0,
+        0.0,0.0,0.0,0.0,0.0,0.0,
+        0.0,0.0,0.0,0.0,0.5457459517058986,-0.0004972849482478595,
+        0.0002493979825455815,-0.10664789027943179,0.0,0.0,0.0,0.0,
+        0.0,0.0,0.0,0.0,0.0,0.0,
+        0.0,0.0,0.0,0.0,0.0,0.0,
+        0.414415549945743,-0.002902387604552279,-0.00042201592223463385,0.0,0.0,0.0,
+        0.0,0.0,0.0,0.0,0.0,0.0,
+        0.0,0.0,0.0,0.0,0.0,0.0,
+        0.0,0.0,0.10305070686501401,3.1123175336617275e-05,0.0,0.0,
+        0.0,0.0,0.0,0.0,0.0,0.0,
+        0.0,0.0,0.0,0.0,0.0,0.0,
+        0.0,0.0,0.0,0.0,0.5564458886262245,0.0,
+        0.0,0.0,0.0,0.0,0.0,0.0,
+        0.0,0.0,0.0,0.0,0.0,0.0,
+        0.0,0.0,0.0,0.0,0.0,0.0,
+        0.003162277660168379];
+    MPC_3_f_a: ARRAY [0..20] OF REAL := [7.127967904776346e-05,-0.0006110746134510886,-4.871565809947971e-06,-98.27726498328131,0.0,0.0,
+        0.0,-4.850269858931105e-09,4.179025965068993e-08,-0.0035772011030502913,-141.17852393423055,0.0,
+        0.0,0.0,-4.836614648156912e-09,4.1672605764320824e-08,9.00830945302316e-08,-140.78129388692938,
+        0.0,0.0,0.0];
+    MPC_3_g_a: ARRAY [0..20] OF REAL := [-0.10251644873455333,0.12285775722757722,0.0015711632894258578,1953.3624741345013,3.2316148023577838,-2.1175513856370145,
+        -0.7195400869893603,0.1359241818624343,0.0012759942613440772,0.07301280219201102,358.6309997304499,0.023946346597592812,
+        1.3378026295845031,-3.7998533499225773,0.056730598409168574,0.028322899334489778,0.006477739060732726,17307.07244106156,
+        2.0084957784274264,2.901483792430753,1.0573004405352946];
+    MPC_3_e_a: ARRAY [0..48] OF REAL := [0.9960401018225844,-4.6511173561781675e-06,0.018233448894934383,-0.7516434643248556,0.0,0.0,
+        0.0,-0.003959765902202995,0.9999942148987435,0.018233439854668375,-0.9340186292115674,0.0,
+        0.0,0.0,-1.362573974718476e-11,1.1740031348248587e-10,0.9999898368160965,-0.39660922882258687,
+        0.0,0.0,0.0,6.904200084335738e-11,-5.918908503518903e-10,-1.2810734276113511e-09,
+        0.9996764357915983,0.0,0.0,0.0,-0.00026802439891931447,0.002297750328748419,
+        1.831796264307331e-05,369.54017226884,1.0,0.0,0.0,0.0020298412022740162,
+        -1.141207680946924e-07,1.8317969569895973e-05,369.54038181725105,0.0,1.0,0.0,
+        4.442479374977428e-09,-3.8276709036579564e-08,-8.274223162211136e-08,129.3090394773641,0.0,0.0,
+        1.0];
+    i0_mpcblock_refmd: mpcblock_refmd_MPC;
+    i0_mpc_clipping: mpc_clipping_MPC;
+    i0_qr: qr_MPC;
+    i0_maximum2: maximum2_MPC;
+    i0_DropConstraint: DropConstraint_MPC;
+    i0_b_abs: b_abs_MPC;
+    i0_abs_g: abs_g_MPC;
+    xk: ARRAY [0..6] OF REAL;
+    y_innov: ARRAY [0..2] OF REAL;
+    v: REAL;
+    rseq: ARRAY [0..2] OF REAL;
+    aZZ1: ARRAY [0..71] OF REAL;
+    zopt: ARRAY [0..18] OF REAL;
+    b_i: DINT;
+    b_b: ARRAY [0..71] OF REAL;
+    b_r: ARRAY [0..18] OF REAL;
+    rMin: REAL;
+    b_H: ARRAY [0..360] OF REAL;
+    cTol: ARRAY [0..71] OF REAL;
+    cTolComputed: BOOL;
+    iC: ARRAY [0..71] OF DINT;
+    nA: DINT;
+    Opt: ARRAY [0..37] OF REAL;
+    Rhs: ARRAY [0..37] OF REAL;
+    DualFeasible: BOOL;
+    tmp: DINT;
+    ColdReset: BOOL;
+    kDrop: DINT;
+    Xnorm0: REAL;
+    cMin: REAL;
+    cVal: REAL;
+    z: ARRAY [0..18] OF REAL;
+    t: REAL;
+    iSave: DINT;
+    w_i: DINT;
+    j_k: DINT;
+    rtb_iAout: ARRAY [0..71] OF BOOL;
+    rtb_xest: ARRAY [0..6] OF REAL;
+    b_Ac: ARRAY [0..18] OF REAL;
+    old_u: ARRAY [0..2] OF REAL;
+    iC_0: DINT;
+    y_innov_0: REAL;
+    b_H_tmp: DINT;
+    D_tmp: DINT;
+    exitg1: DINT;
+    exitg2: DINT;
+    exitg3: DINT;
+    exitg4: DINT;
+    temp1: BOOL;
+    temp4: ARRAY [0..18] OF REAL;
+    temp5: REAL;
+    temp6: ARRAY [0..71] OF REAL;
+END_VAR
+VAR_TEMP
+    (* Matrices de trabajo del QP: en cada ejecucion se escriben antes de leerse *)
+    RLinv: ARRAY [0..360] OF REAL;
+    TL: ARRAY [0..360] OF REAL;
+    b_D: ARRAY [0..360] OF REAL;
+END_VAR
+CASE ssMethodType OF
+    0: 
+        PLCGlobalVarMPC.plc_ts_counter_MPC := 0;
+        (* SystemInitialize for Atomic SubSystem: '<Root>/MPC_3' *)
+        (* InitializeConditions for Memory: '<S3>/Memory' *)
+        FOR kDrop := 0 TO 71 DO 
+            Memory_PreviousInput[kDrop] := FALSE;
+        END_FOR;
+        (* End of InitializeConditions for Memory: '<S3>/Memory' *)
+        
+        (* InitializeConditions for UnitDelay: '<S3>/last_mv' *)
+        last_mv_DSTATE[0] := 0.5166486844987461;
+        last_mv_DSTATE[1] := 0.18610651735430611;
+        last_mv_DSTATE[2] := 0.45062105210194126;
+        (* End of SystemInitialize for SubSystem: '<Root>/MPC_3' *)
+        (* SystemInitialize for Atomic SubSystem: '<Root>/MPC_3' *)
+        (* InitializeConditions for Memory: '<S3>/last_x' *)
+        FOR kDrop := 0 TO 6 DO 
+            last_x_PreviousInput[kDrop] := c_last_x_InitialCond[kDrop];
+        END_FOR;
+        (* End of InitializeConditions for Memory: '<S3>/last_x' *)
+        (* End of SystemInitialize for SubSystem: '<Root>/MPC_3' *)
+        
+        (* ConstCode for Atomic SubSystem: '<Root>/MPC_3' *)
+        (* ConstCode for Math: '<S3>/Math Function' incorporates:
+         *  Constant: '<S2>/y.wt_zero' *)
+        MathFunction[0] := 0.0;
+        (* ConstCode for Math: '<S3>/Math Function1' incorporates:
+         *  Constant: '<S2>/u.wt_zero' *)
+        MathFunction1[0] := 0.0;
+        (* ConstCode for Math: '<S3>/Math Function2' incorporates:
+         *  Constant: '<S2>/du.wt_zero' *)
+        MathFunction2[0] := 0.0;
+        (* ConstCode for Math: '<S3>/Math Function' incorporates:
+         *  Constant: '<S2>/y.wt_zero' *)
+        MathFunction[1] := 0.0;
+        (* ConstCode for Math: '<S3>/Math Function1' incorporates:
+         *  Constant: '<S2>/u.wt_zero' *)
+        MathFunction1[1] := 0.0;
+        (* ConstCode for Math: '<S3>/Math Function2' incorporates:
+         *  Constant: '<S2>/du.wt_zero' *)
+        MathFunction2[1] := 0.0;
+        (* ConstCode for Math: '<S3>/Math Function' incorporates:
+         *  Constant: '<S2>/y.wt_zero' *)
+        MathFunction[2] := 0.0;
+        (* ConstCode for Math: '<S3>/Math Function1' incorporates:
+         *  Constant: '<S2>/u.wt_zero' *)
+        MathFunction1[2] := 0.0;
+        (* ConstCode for Math: '<S3>/Math Function2' incorporates:
+         *  Constant: '<S2>/du.wt_zero' *)
+        MathFunction2[2] := 0.0;
+        (* End of ConstCode for SubSystem: '<Root>/MPC_3' *)
+    1: 
+        IF PLCGlobalVarMPC.plc_ts_counter_MPC = 0 THEN 
+            (* [DIAG] inicio de la medicion *)
+            "Diag_HIL".mpc_aux := RUNTIME("Diag_HIL".mpc_mem);
+            
+            (* Outputs for Atomic SubSystem: '<Root>/MPC_3' *)
+            (* MATLAB Function: '<S23>/optimizer' incorporates:
+             *  Memory: '<S3>/Memory'
+             *  UnitDelay: '<S3>/last_mv' *)
+            FOR kDrop := 0 TO 71 DO 
+                rtb_iAout[kDrop] := Memory_PreviousInput[kDrop];
+            END_FOR;
+            (* MATLAB Function 'MPC Controller/MPC/optimizer/optimizer': '<S24>:1' *)
+            (* '<S24>:1:16' coder.extrinsic('mpcblock_optimizer_double_mex'); *)
+            (* '<S24>:1:17' coder.extrinsic('mpcblock_optimizer_single_mex'); *)
+            (* '<S24>:1:18' coder.extrinsic('mpcblock_refmd_double_mex'); *)
+            (* '<S24>:1:19' coder.extrinsic('mpcblock_refmd_single_mex'); *)
+            (* Inputs (in BlockDataType except iA) *)
+            (* xk:         current state (either x[k|k-1] from built-in KF or external x[k|k]) *)
+            (* '<S24>:1:23' xk = convertDataType(xk0,isDouble); *)
+            (* '<S24>:1:250' if isDouble *)
+            (* convert an input signal to double precision when necessary *)
+            (* '<S24>:1:252' if isa(u,'double') *)
+            (* '<S24>:1:253' y = u; *)
+            (* old_u:      last mv (calculated by MPC) *)
+            (* '<S24>:1:25' old_u = convertDataType(old_u0,isDouble); *)
+            (* '<S24>:1:250' if isDouble *)
+            (* convert an input signal to double precision when necessary *)
+            (* '<S24>:1:252' if isa(u,'double') *)
+            (* '<S24>:1:253' y = u; *)
+            (* ym:         current measured output (used only with built-in KF) *)
+            (* '<S24>:1:27' ym = convertDataType(ym0,isDouble); *)
+            (* '<S24>:1:250' if isDouble *)
+            (* convert an input signal to double precision when necessary *)
+            (* '<S24>:1:252' if isa(u,'double') *)
+            (* '<S24>:1:253' y = u; *)
+            (* ref:        output reference *)
+            (* '<S24>:1:29' ref = convertDataType(ref0,isDouble); *)
+            (* '<S24>:1:250' if isDouble *)
+            (* convert an input signal to double precision when necessary *)
+            (* '<S24>:1:252' if isa(u,'double') *)
+            (* '<S24>:1:253' y = u; *)
+            (* md:         measured disturbance *)
+            (* '<S24>:1:31' md = convertDataType(md0,isDouble); *)
+            (* umin:       run-time MV bound *)
+            (* '<S24>:1:33' umin = convertDataType(umin0,isDouble); *)
+            (* umax:       run-time MV bound *)
+            (* '<S24>:1:35' umax = convertDataType(umax0,isDouble); *)
+            (* ymin:       run-time OV bound *)
+            (* '<S24>:1:37' ymin = convertDataType(ymin0,isDouble); *)
+            (* ymax:       run-time OV bound *)
+            (* '<S24>:1:39' ymax = convertDataType(ymax0,isDouble); *)
+            (* E:          run-time mixed constraints *)
+            (* '<S24>:1:41' E = convertDataType(E0,isDouble); *)
+            (* F:          run-time mixed constraints *)
+            (* '<S24>:1:43' F = convertDataType(F0,isDouble); *)
+            (* G:          run-time mixed constraints *)
+            (* '<S24>:1:45' G = convertDataType(G0,isDouble); *)
+            (* S:          run-time mixed constraints *)
+            (* '<S24>:1:47' S = convertDataType(S0,isDouble); *)
+            (* switch_in:  if it matches "enable_value", MPC is active in control *)
+            (* '<S24>:1:49' switch_in = int32(switch_in0); *)
+            (* ext_mv:     external last mv (actual) *)
+            (* '<S24>:1:51' ext_mv = convertDataType(ext_mv0,isDouble); *)
+            (* MVtarget:   MV reference *)
+            (* '<S24>:1:53' MVtarget = convertDataType(MVtarget0,isDouble); *)
+            (* ywt:        run-time OV weights *)
+            (* '<S24>:1:55' ywt = convertDataType(ywt0,isDouble); *)
+            (* uwt:        run-time MV weights *)
+            (* '<S24>:1:57' uwt = convertDataType(uwt0,isDouble); *)
+            (* duwt:       run-time DMV weights *)
+            (* '<S24>:1:59' duwt = convertDataType(duwt0,isDouble); *)
+            (* ewt:     run-time Slack weights *)
+            (* '<S24>:1:61' ewt = convertDataType(ewt0,isDouble); *)
+            (* iA:         logical previous active set (for warm start) *)
+            (* Outputs (in BlockDataType except iAout) *)
+            (* xk1:        x[k+1|k] from built-in KF *)
+            (* u:          optimal MV *)
+            (* cost:       optimal cost *)
+            (* useq:       optimal MV sequence *)
+            (* xseq:       optimal state sequence *)
+            (* yseq:       optimal OV sequence *)
+            (* status:     QP exit flag *)
+            (* xest:       x[k|k] from built-in KF *)
+            (* iAout:      logical current active set *)
+            (* Parameters (constant) *)
+            (* dimensions (int32):  *)
+            (* nx, nxp, nup, nu, ny, degrees, p, nxQP, enable_value, Mrows, nCC, nv *)
+            (* myindex, mvindex, mdindex, unindex, nxid, m, Ndis, numdis, maxdis *)
+            (* MPC constants (BlockDataType):  *)
+            (* Hinv, Kx, Ku1, Kut, Kr, Kv, Mlim, Mx, Mu1, Mv, utarget *)
+            (* H, Linv, Ac, Wy, Wdu, Jm, SuJm, Su1, Sx, Hv, Wu, I1 *)
+            (* A, C, B, D, Cid, Did, Ecc, Fcc, Scc, Gcc *)
+            (* RYscale, RMDscale, xoff, Uscale, Yscale *)
+            (* uoff, voff, yoff, myoff, RMVscale, Mdis, Vdis *)
+            (* configurations (logical): *)
+            (* isQP, CustomSolver, CustomSolverCodeGen, UseSuboptimalSolution, UseActiveSetSolver *)
+            (* openloopflag, no_umin, no_umax, no_ymin, no_ymax, switch_inport, no_switch *)
+            (* return_cost, return_mvseq, return_xseq, return_ovseq, isLTV *)
+            (* no_ywt, no_uwt, no_duwt, no_rhoeps, no_md, no_ref, no_uref, no_mv *)
+            (* CustomEstimation, no_cc, isHyb, isDouble *)
+            (* ASOptions *)
+            (* IPOptions  *)
+            (* ADOptions *)
+            (* MIQPOptions *)
+            (* Parameters *)
+            (* '<S24>:1:95' isSimulation = coder.target('Sfun') && ~coder.target('RtwForRapid') && ~coder.target('RtwForSim'); *)
+            (* '<S24>:1:96' isAdaptive = false; *)
+            (* '<S24>:1:97' isLTV = false; *)
+            (* '<S24>:1:98' ZERO = zeros('like',ref); *)
+            (* '<S24>:1:99' ONE = ones('like',ref); *)
+            (* '<S24>:1:100' hasMD = nv>int32(1); *)
+            (* Pre-allocate all the MEX block outputs for the simulation mode *)
+            (* '<S24>:1:105' if isSimulation *)
+            (* Get reference and MD signals -- accounting for previewing *)
+            (* '<S24>:1:119' if isSimulation *)
+            (* '<S24>:1:126' else *)
+            (* When doing code generation, use M code directly *)
+            (* '<S24>:1:128' [rseq, vseq, v] = mpcblock_refmd(ref,md,nv,ny,p,yoff,voff,no_md,no_ref,openloopflag, RYscale, RMDscale); *)
+            i0_mpcblock_refmd(b_ref := b_ref, b_yoff := MPC_3_b_myoff, b_RYscale := MPC_3_b_RYscale);
+            rseq := i0_mpcblock_refmd.rseq;
+                        v := i0_mpcblock_refmd.v;
+            (* External MV override.   *)
+            (* NOTE: old_u and ext_mv input signals are dimensionless but include offset *)
+            (* '<S24>:1:133' old_u = old_u - uoff; *)
+            rMin := last_mv_DSTATE[0] - 0.5166486844987461;
+            Xnorm0 := last_mv_DSTATE[1] - 0.1861065173543061;
+            cMin := last_mv_DSTATE[2] - 0.45062105210194126;
+            (* End of Outputs for SubSystem: '<Root>/MPC_3' *)
+            (* '<S24>:1:134' if no_mv *)
+            (* '<S24>:1:135' delmv = zeros(nu,1,'like',ref); *)
+            (* Obtain x[k|k] *)
+            (* '<S24>:1:143' xk = xk - xoff; *)
+            (* Remove offset *)
+            (* '<S24>:1:144' if CustomEstimation *)
+            (* '<S24>:1:147' else *)
+            (* Default state estimation.     *)
+            (* Scale measured output and remove offset. *)
+            (* '<S24>:1:150' ym = ym.*RYscale(myindex) - myoff; *)
+            (* Correct x(k|k-1) for possible external mv override. *)
+            (* NOTE:  Offset was removed from x[k|k-1] at k=0. *)
+            (* '<S24>:1:153' xk = xk + Bu*delmv; *)
+            (* Outputs for Atomic SubSystem: '<Root>/MPC_3' *)
+            (* MATLAB Function: '<S23>/optimizer' incorporates:
+             *  Memory: '<S3>/last_x' *)
+            FOR kDrop := 0 TO 6 DO 
+                xk[kDrop] := last_x_PreviousInput[kDrop] - MPC_3_b_xoff[kDrop];
+            END_FOR;
+            (* End of Outputs for SubSystem: '<Root>/MPC_3' *)
+            (* Measurement upate to x(k|k) *)
+            (* '<S24>:1:155' ym_est = C(myindex,:)*xk + Dv(myindex,:)*v; *)
+            (* '<S24>:1:156' y_innov = ym - ym_est; *)
+            (* Outputs for Atomic SubSystem: '<Root>/MPC_3' *)
+            (* MATLAB Function: '<S23>/optimizer' *)
+            FOR j_k := 0 TO 2 DO 
+                cVal := 0.0;
+                FOR D_tmp := 0 TO 6 DO 
+                    cVal := (b_a[(3 * D_tmp) + j_k] * xk[D_tmp]) + cVal;
+                END_FOR;
+                y_innov[j_k] := ((moorx[j_k] * MPC_3_b_RYscale[j_k]) - MPC_3_b_myoff[j_k]) - cVal;
+            END_FOR;
+            (* End of Outputs for SubSystem: '<Root>/MPC_3' *)
+            (* '<S24>:1:157' xest = xk + M*y_innov; *)
+            (* Outputs for Atomic SubSystem: '<Root>/MPC_3' *)
+            (* MATLAB Function: '<S23>/optimizer' *)
+            cVal := y_innov[1];
+            t := y_innov[0];
+            y_innov_0 := y_innov[2];
+            FOR j_k := 0 TO 6 DO 
+                rtb_xest[j_k] := (((MPC_3_c_a[j_k + 7] * cVal) + (MPC_3_c_a[j_k] * t)) + (MPC_3_c_a[j_k + 14] * y_innov_0)
+                    ) + xk[j_k];
+            END_FOR;
+            (* End of Outputs for SubSystem: '<Root>/MPC_3' *)
+            (* Real-time MV target override *)
+            (* Note: utargetValue is a vector length p*nu.   *)
+            (* '<S24>:1:162' if no_uref *)
+            (* no external utarget *)
+            (* '<S24>:1:164' utargetValue = utarget; *)
+            (* Real-time custom constraint override (scaled E/F/S) *)
+            (* '<S24>:1:173' if ~no_cc *)
+            (* '<S24>:1:182' return_sequence = return_mvseq || return_xseq || return_ovseq; *)
+            (* '<S24>:1:183' if isSimulation *)
+            (* '<S24>:1:214' else *)
+            (* When doing code generation, use M code directly *)
+            (* '<S24>:1:216' [u, cost, useq, status, iAout] = mpcblock_optimizer(... *)
+            (* '<S24>:1:217'             rseq, vseq, umin, umax, ymin, ymax, switch_in, xest, old_u, iA, ... *)
+            (* '<S24>:1:218'             isQP, nu, ny, degrees, Hinv, Kx, Ku1, Kut, Kr, Kv, Mlim, ... *)
+            (* '<S24>:1:219'             Mx, Mu1, Mv, utargetValue, p, uoff, voff, yoff, ... *)
+            (* '<S24>:1:220'             false, CustomSolverCodeGen, UseSuboptimalSolution, ... *)
+            (* '<S24>:1:221'             UseActiveSetSolver, ASOptions, IPOptions, ADOptions, MIQPOptions, nxQP, openloopflag, ... *)
+            (* '<S24>:1:222'             no_umin, no_umax, no_ymin, no_ymax, no_cc, switch_inport, ... *)
+            (* '<S24>:1:223'             no_switch, enable_value, return_cost, H, return_sequence, Linv, Ac, ... *)
+            (* '<S24>:1:224'             ywt, uwt, duwt, ewt, no_ywt, no_uwt, no_duwt, no_rhoeps,... *)
+            (* '<S24>:1:225'             Wy, Wdu, Jm, SuJm, Su1, Sx, Hv, Wu, I1, ... *)
+            (* '<S24>:1:226'             isAdaptive, isLTV, A, Bu, Bv, C, Dv, ... *)
+            (* '<S24>:1:227'             Mrows, nCC, Ecc, Fcc, Scc, Gcc, RYscale, RMVscale, m, ... *)
+            (* '<S24>:1:228'             isHyb, Mdis, Ndis, Vdis, numdis, maxdis); *)
+            (* Outputs for Atomic SubSystem: '<Root>/MPC_3' *)
+            (* MATLAB Function: '<S23>/optimizer' *)
+            FOR j_k := 0 TO 71 DO 
+                b_b[j_k] :=  -((((DINT_TO_REAL(SINT_TO_DINT(d_a[j_k + 72])) * Xnorm0) + (DINT_TO_REAL(SINT_TO_DINT(d_a[j_k])) * rMin)
+                    ) + (DINT_TO_REAL(SINT_TO_DINT(d_a[j_k + 144])) * cMin)) + MPC_3_b_Mlim[j_k]);
+            END_FOR;
+            (* End of Outputs for SubSystem: '<Root>/MPC_3' *)
+            (* Outputs for Atomic SubSystem: '<Root>/MPC_3' *)
+            (* MATLAB Function: '<S23>/optimizer' *)
+            FOR kDrop := 0 TO 18 DO 
+                z[kDrop] := 0.0;
+            END_FOR;
+            FOR b_i := 0 TO 17 DO 
+                cVal := 0.0;
+                FOR j_k := 0 TO 6 DO 
+                    cVal := (MPC_3_b_Kx[(7 * b_i) + j_k] * rtb_xest[j_k]) + cVal;
+                END_FOR;
+                (* Kr*rseq con Kr reducida: 54 operaciones en lugar de 10800 *)
+                t := ((MPC_3_b_Kr[3 * b_i] * rseq[0]) + (MPC_3_b_Kr[(3 * b_i) + 1] * rseq[1])) + (MPC_3_b_Kr[(3 * b_i) + 2] * rseq[2]);
+                z[b_i] := (((MPC_3_b_Ku1[(3 * b_i) + 1] * Xnorm0) + (MPC_3_b_Ku1[3 * b_i] * rMin)) + (MPC_3_b_Ku1[(3 * b_i)
+                     + 2] * cMin)) + (cVal + t);
+            END_FOR;
+            (* End of Outputs for SubSystem: '<Root>/MPC_3' *)
+            (* Outputs for Atomic SubSystem: '<Root>/MPC_3' *)
+            (* MATLAB Function: '<S23>/optimizer' *)
+            FOR kDrop := 0 TO 18 DO 
+                zopt[kDrop] := 0.0;
+            END_FOR;
+            (* End of Outputs for SubSystem: '<Root>/MPC_3' *)
+            (* Outputs for Atomic SubSystem: '<Root>/MPC_3' *)
+            (* MATLAB Function: '<S23>/optimizer' *)
+            FOR kDrop := 0 TO 71 DO 
+                aZZ1[kDrop] := 0.0;
+            END_FOR;
+            b_i := 1;
+            (* End of Outputs for SubSystem: '<Root>/MPC_3' *)
+            (* Outputs for Atomic SubSystem: '<Root>/MPC_3' *)
+            (* MATLAB Function: '<S23>/optimizer' *)
+            FOR kDrop := 0 TO 18 DO 
+                b_r[kDrop] := 0.0;
+            END_FOR;
+            rMin := 0.0;
+            cTolComputed := FALSE;
+            (* End of Outputs for SubSystem: '<Root>/MPC_3' *)
+            (* Outputs for Atomic SubSystem: '<Root>/MPC_3' *)
+            (* MATLAB Function: '<S23>/optimizer' incorporates:
+             *  Memory: '<S3>/Memory'
+             *  UnitDelay: '<S3>/last_mv' *)
+            FOR kDrop := 0 TO 71 DO 
+                cTol[kDrop] := 1.0;
+                iC[kDrop] := 0;
+            END_FOR;
+            nA := 0;
+            FOR tmp := 0 TO 71 DO 
+                IF Memory_PreviousInput[tmp] THEN 
+                    nA := nA + 1;
+                    iC[nA - 1] := tmp + 1;
+                END_IF;
+            END_FOR;
+            temp1 := FALSE;
+            IF nA > 0 THEN 
+                FOR kDrop := 0 TO 37 DO 
+                    Opt[kDrop] := 0.0;
+                END_FOR;
+                FOR kDrop := 0 TO 18 DO 
+                    Rhs[kDrop] := z[kDrop];
+                    Rhs[kDrop + 19] := 0.0;
+                END_FOR;
+                DualFeasible := FALSE;
+                Xnorm0 := 0.3 * DINT_TO_REAL(nA);
+                IF Xnorm0 >= 0.5 THEN 
+                    tmp := TRUNC(rt_floord_MPC(u := Xnorm0 + 0.5));
+                ELSE 
+                    tmp := 0;
+                END_IF;
+                IF tmp <= 5 THEN 
+                    tmp := 5;
+                END_IF;
+                ColdReset := FALSE;
+                REPEAT 
+                    exitg3 := 0;
+                    IF (( NOT DualFeasible) AND (nA > 0)) AND (b_i <= 10) THEN 
+                        kDrop := 1;
+                        FOR j_k := 0 TO 360 DO 
+                            RLinv[j_k] := 0.0;
+                        END_FOR;
+                        iSave := 0;
+                        WHILE iSave <= (nA - 1) DO
+                            iC_0 := iC[iSave];
+                            FOR j_k := 0 TO 18 DO 
+                                b_H_tmp := j_k + (19 * iSave);
+                                RLinv[b_H_tmp] := 0.0;
+                                FOR D_tmp := 0 TO 17 DO 
+                                    RLinv[b_H_tmp] := (SINT_TO_REAL(AcS[((72 * D_tmp) + iC_0) - 1]) * MPC_3_b_Linv[(19 * D_tmp) + j_k])
+                                         + RLinv[b_H_tmp];
+                                END_FOR;
+                                RLinv[b_H_tmp] := (AcSlack[iC_0 - 1] * MPC_3_b_Linv[342 + j_k]) + RLinv[b_H_tmp];   (* columna 18 *)
+                            END_FOR;
+                            iSave := iSave + 1;
+                        END_WHILE;
+                        i0_qr(b_A := RLinv);
+                                                                        iSave := 0;
+                        REPEAT 
+                            exitg4 := 0;
+                            IF iSave <= (nA - 1) THEN 
+                                IF ABS(i0_qr.b_R[(19 * iSave) + iSave]) < 1.0E-12 THEN 
+                                    kDrop := -2;
+                                    exitg4 := 1;
+                                ELSE 
+                                    iSave := iSave + 1;
+                                END_IF;
+                            ELSE 
+                                FOR iSave := 0 TO 18 DO 
+                                    FOR w_i := 0 TO 18 DO 
+                                        cMin := 0.0;
+                                        FOR j_k := 0 TO 18 DO 
+                                            cMin := (MPC_3_b_Linv[(19 * iSave) + j_k] * i0_qr.b_Q[(19 * w_i) + j_k]) + cMin;
+                                        END_FOR;
+                                        TL[iSave + (19 * w_i)] := cMin;
+                                    END_FOR;
+                                END_FOR;
+                                FOR j_k := 0 TO 360 DO 
+                                    RLinv[j_k] := 0.0;
+                                END_FOR;
+                                iSave := nA - 1;
+                                WHILE (iSave + 1) > 0 DO
+                                    b_H_tmp := iSave + (19 * iSave);
+                                    RLinv[b_H_tmp] := 1.0;
+                                    w_i := iSave;
+                                    WHILE (w_i + 1) <= nA DO
+                                        j_k := (19 * w_i) + iSave;
+                                        RLinv[j_k] := RLinv[j_k] / i0_qr.b_R[b_H_tmp];
+                                        w_i := w_i + 1;
+                                    END_WHILE;
+                                    IF (iSave + 1) > 1 THEN 
+                                        w_i := 0;
+                                        WHILE w_i <= (iSave - 1) DO
+                                            j_k := iSave;
+                                            WHILE (j_k + 1) <= nA DO
+                                                b_H_tmp := (19 * j_k) + w_i;
+                                                RLinv[b_H_tmp] := RLinv[b_H_tmp] - (i0_qr.b_R[(19 * iSave) + w_i] * RLinv[(19 * j_k)
+                                                     + iSave]);
+                                                j_k := j_k + 1;
+                                            END_WHILE;
+                                            w_i := w_i + 1;
+                                        END_WHILE;
+                                    END_IF;
+                                    iSave := iSave - 1;
+                                END_WHILE;
+                                FOR iSave := 0 TO 18 DO 
+                                    w_i := iSave;
+                                    WHILE (w_i + 1) <= 19 DO
+                                        b_H[iSave + (19 * w_i)] := 0.0;
+                                        j_k := nA;
+                                        WHILE (j_k + 1) <= 19 DO
+                                            b_H_tmp := (19 * w_i) + iSave;
+                                            b_H[b_H_tmp] := b_H[b_H_tmp] - (TL[(19 * j_k) + iSave] * TL[(19 * j_k) + w_i])
+                                                ;
+                                            j_k := j_k + 1;
+                                        END_WHILE;
+                                        b_H[w_i + (19 * iSave)] := b_H[(19 * w_i) + iSave];
+                                        w_i := w_i + 1;
+                                    END_WHILE;
+                                END_FOR;
+                                iSave := 0;
+                                WHILE iSave <= (nA - 1) DO
+                                    FOR w_i := 0 TO 18 DO 
+                                        D_tmp := w_i + (19 * iSave);
+                                        b_D[D_tmp] := 0.0;
+                                        j_k := iSave;
+                                        WHILE (j_k + 1) <= nA DO
+                                            b_D[D_tmp] := (TL[(19 * j_k) + w_i] * RLinv[(19 * j_k) + iSave]) + b_D[D_tmp];
+                                            j_k := j_k + 1;
+                                        END_WHILE;
+                                    END_FOR;
+                                    iSave := iSave + 1;
+                                END_WHILE;
+                                exitg4 := 1;
+                            END_IF;
+                        UNTIL NOT(exitg4 = 0)
+                        END_REPEAT;
+                        IF kDrop < 0 THEN 
+                            IF ColdReset THEN 
+                                b_i := -2;
+                                exitg3 := 2;
+                            ELSE 
+                                nA := 0;
+                                FOR kDrop := 0 TO 71 DO 
+                                    rtb_iAout[kDrop] := FALSE;
+                                    iC[kDrop] := 0;
+                                END_FOR;
+                                ColdReset := TRUE;
+                            END_IF;
+                        ELSE 
+                            kDrop := 0;
+                            WHILE kDrop <= (nA - 1) DO
+                                Rhs[kDrop + 19] := b_b[iC[kDrop] - 1];
+                                iSave := kDrop;
+                                WHILE (iSave + 1) <= nA DO
+                                    b_H_tmp := iSave + (19 * kDrop);
+                                    TL[b_H_tmp] := 0.0;
+                                    w_i := 0;
+                                    WHILE w_i <= (nA - 1) DO
+                                        TL[b_H_tmp] := (RLinv[(19 * w_i) + iSave] * RLinv[(19 * w_i) + kDrop]) + TL[b_H_tmp];
+                                        w_i := w_i + 1;
+                                    END_WHILE;
+                                    TL[kDrop + (19 * iSave)] := TL[b_H_tmp];
+                                    iSave := iSave + 1;
+                                END_WHILE;
+                                kDrop := kDrop + 1;
+                            END_WHILE;
+                            FOR kDrop := 0 TO 18 DO 
+                                Xnorm0 := 0.0;
+                                FOR j_k := 0 TO 18 DO 
+                                    Xnorm0 := (b_H[(19 * j_k) + kDrop] * Rhs[j_k]) + Xnorm0;
+                                END_FOR;
+                                Opt[kDrop] := Xnorm0;
+                                iSave := 0;
+                                WHILE iSave <= (nA - 1) DO
+                                    Opt[kDrop] := (b_D[(19 * iSave) + kDrop] * Rhs[iSave + 19]) + Opt[kDrop];
+                                    iSave := iSave + 1;
+                                END_WHILE;
+                            END_FOR;
+                            kDrop := 0;
+                            WHILE kDrop <= (nA - 1) DO
+                                Xnorm0 := 0.0;
+                                FOR j_k := 0 TO 18 DO 
+                                    Xnorm0 := (b_D[(19 * kDrop) + j_k] * Rhs[j_k]) + Xnorm0;
+                                END_FOR;
+                                Opt[kDrop + 19] := Xnorm0;
+                                iSave := 0;
+                                WHILE iSave <= (nA - 1) DO
+                                    Opt[kDrop + 19] := (TL[(19 * iSave) + kDrop] * Rhs[iSave + 19]) + Opt[kDrop + 19];
+                                    iSave := iSave + 1;
+                                END_WHILE;
+                                kDrop := kDrop + 1;
+                            END_WHILE;
+                            Xnorm0 := -1.0E-12;
+                            kDrop := 0;
+                            iSave := 19;
+                            WHILE (iSave - 19) <= (nA - 1) DO
+                                aZZ1[iC[iSave - 19] - 1] := Opt[iSave];
+                                IF Opt[iSave] < Xnorm0 THEN 
+                                    IF (iSave - 18) <= nA THEN 
+                                        kDrop := iSave - 18;
+                                        Xnorm0 := Opt[iSave];
+                                    END_IF;
+                                END_IF;
+                                iSave := iSave + 1;
+                            END_WHILE;
+                            IF kDrop <= 0 THEN 
+                                DualFeasible := TRUE;
+                                FOR kDrop := 0 TO 18 DO 
+                                    zopt[kDrop] := Opt[kDrop];
+                                END_FOR;
+                            ELSE 
+                                b_i := b_i + 1;
+                                IF b_i > tmp THEN 
+                                    nA := 0;
+                                    FOR kDrop := 0 TO 71 DO 
+                                        rtb_iAout[kDrop] := FALSE;
+                                        iC[kDrop] := 0;
+                                    END_FOR;
+                                    ColdReset := TRUE;
+                                ELSE 
+                                    aZZ1[iC[kDrop - 1] - 1] := 0.0;
+                                    i0_DropConstraint(kDrop := kDrop, iA := rtb_iAout, nA := nA, iC := iC);
+                                END_IF;
+                            END_IF;
+                        END_IF;
+                    ELSE 
+                        IF nA <= 0 THEN 
+                            FOR kDrop := 0 TO 71 DO 
+                                aZZ1[kDrop] := 0.0;
+                            END_FOR;
+                            FOR tmp := 0 TO 18 DO 
+                                Xnorm0 := 0.0;
+                                FOR j_k := 0 TO 18 DO 
+                                    Xnorm0 := (( -MPC_3_b_Hinv[(19 * j_k) + tmp]) * z[j_k]) + Xnorm0;
+                                END_FOR;
+                                zopt[tmp] := Xnorm0;
+                            END_FOR;
+                        END_IF;
+                        exitg3 := 1;
+                    END_IF;
+                UNTIL NOT(exitg3 = 0)
+                END_REPEAT;
+                IF exitg3 = 1 THEN 
+                    temp1 := TRUE;
+                END_IF;
+            ELSE 
+                FOR tmp := 0 TO 18 DO 
+                    Xnorm0 := 0.0;
+                    FOR j_k := 0 TO 18 DO 
+                        Xnorm0 := (( -MPC_3_b_Hinv[(19 * j_k) + tmp]) * z[j_k]) + Xnorm0;
+                    END_FOR;
+                    zopt[tmp] := Xnorm0;
+                END_FOR;
+                temp1 := TRUE;
+            END_IF;
+            IF temp1 THEN 
+                Xnorm0 := b_norm_MPC(x := zopt);
+                REPEAT 
+                    exitg2 := 0;
+                    IF b_i <= 10 THEN 
+                        cMin := -1.0E-6;
+                        tmp := -1;
+                        FOR kDrop := 0 TO 71 DO 
+                            IF  NOT cTolComputed THEN 
+                                FOR j_k := 0 TO 17 DO 
+                                    b_Ac[j_k] := SINT_TO_REAL(AcS[(72 * j_k) + kDrop]) * zopt[j_k];
+                                END_FOR;
+                                b_Ac[18] := AcSlack[kDrop] * zopt[18];
+                                i0_b_abs(x := b_Ac);
+                                temp4 := i0_b_abs.y;
+                                temp5 := maximum_MPC(x := temp4);
+                                cTol[kDrop] := MAX(IN1:=cTol[kDrop], IN2:=temp5);
+                            END_IF;
+                            IF  NOT rtb_iAout[kDrop] THEN 
+                                t := 0.0;
+                                FOR j_k := 0 TO 17 DO 
+                                    t := (SINT_TO_REAL(AcS[(72 * j_k) + kDrop]) * zopt[j_k]) + t;
+                                END_FOR;
+                                t := (AcSlack[kDrop] * zopt[18]) + t;
+                                cVal := (t - b_b[kDrop]) / cTol[kDrop];
+                                IF cVal < cMin THEN 
+                                    cMin := cVal;
+                                    tmp := kDrop;
+                                END_IF;
+                            END_IF;
+                        END_FOR;
+                        cTolComputed := TRUE;
+                        IF (tmp + 1) <= 0 THEN 
+                            exitg2 := 1;
+                        ELSIF b_i = 10 THEN 
+                            b_i := 0;
+                            exitg2 := 1;
+                        ELSE 
+                            REPEAT 
+                                exitg1 := 0;
+                                IF ((tmp + 1) > 0) AND (b_i <= 10) THEN 
+                                    temp1 := FALSE;
+                                    IF nA = 0 THEN 
+                                        FOR j_k := 0 TO 18 DO 
+                                            cMin := 0.0;
+                                            FOR D_tmp := 0 TO 17 DO 
+                                                cMin := (MPC_3_b_Hinv[(19 * D_tmp) + j_k] * SINT_TO_REAL(AcS[(72 * D_tmp) + tmp]))
+                                                     + cMin;
+                                            END_FOR;
+                                            cMin := (MPC_3_b_Hinv[342 + j_k] * AcSlack[tmp]) + cMin;
+                                            z[j_k] := cMin;
+                                        END_FOR;
+                                        temp1 := TRUE;
+                                    ELSE 
+                                        kDrop := 1;
+                                        FOR j_k := 0 TO 360 DO 
+                                            RLinv[j_k] := 0.0;
+                                        END_FOR;
+                                        w_i := 0;
+                                        WHILE w_i <= (nA - 1) DO
+                                            iC_0 := iC[w_i];
+                                            FOR j_k := 0 TO 18 DO 
+                                                b_H_tmp := j_k + (19 * w_i);
+                                                RLinv[b_H_tmp] := 0.0;
+                                                FOR D_tmp := 0 TO 17 DO 
+                                                    RLinv[b_H_tmp] := (SINT_TO_REAL(AcS[((72 * D_tmp) + iC_0) - 1]) * MPC_3_b_Linv[(19 * D_tmp)
+                                                         + j_k]) + RLinv[b_H_tmp];
+                                                END_FOR;
+                                                RLinv[b_H_tmp] := (AcSlack[iC_0 - 1] * MPC_3_b_Linv[342 + j_k]) + RLinv[b_H_tmp];   (* columna 18 *)
+                                            END_FOR;
+                                            w_i := w_i + 1;
+                                        END_WHILE;
+                                        i0_qr(b_A := RLinv);
+                                                                                                                        w_i := 0;
+                                        REPEAT 
+                                            exitg4 := 0;
+                                            IF w_i <= (nA - 1) THEN 
+                                                IF ABS(i0_qr.b_R[(19 * w_i) + w_i]) < 1.0E-12 THEN 
+                                                    kDrop := -2;
+                                                    exitg4 := 1;
+                                                ELSE 
+                                                    w_i := w_i + 1;
+                                                END_IF;
+                                            ELSE 
+                                                FOR iSave := 0 TO 18 DO 
+                                                    FOR w_i := 0 TO 18 DO 
+                                                        cMin := 0.0;
+                                                        FOR j_k := 0 TO 18 DO 
+                                                            cMin := (MPC_3_b_Linv[(19 * iSave) + j_k] * i0_qr.b_Q[(19 * w_i) + j_k])
+                                                                 + cMin;
+                                                        END_FOR;
+                                                        TL[iSave + (19 * w_i)] := cMin;
+                                                    END_FOR;
+                                                END_FOR;
+                                                FOR j_k := 0 TO 360 DO 
+                                                    RLinv[j_k] := 0.0;
+                                                END_FOR;
+                                                iSave := nA - 1;
+                                                WHILE (iSave + 1) > 0 DO
+                                                    b_H_tmp := iSave + (19 * iSave);
+                                                    RLinv[b_H_tmp] := 1.0;
+                                                    w_i := iSave;
+                                                    WHILE (w_i + 1) <= nA DO
+                                                        j_k := (19 * w_i) + iSave;
+                                                        RLinv[j_k] := RLinv[j_k] / i0_qr.b_R[b_H_tmp];
+                                                        w_i := w_i + 1;
+                                                    END_WHILE;
+                                                    IF (iSave + 1) > 1 THEN 
+                                                        w_i := 0;
+                                                        WHILE w_i <= (iSave - 1) DO
+                                                            j_k := iSave;
+                                                            WHILE (j_k + 1) <= nA DO
+                                                                b_H_tmp := (19 * j_k) + w_i;
+                                                                RLinv[b_H_tmp] := RLinv[b_H_tmp] - (i0_qr.b_R[(19 * iSave) + w_i] * RLinv[(19 * j_k)
+                                                                     + iSave]);
+                                                                j_k := j_k + 1;
+                                                            END_WHILE;
+                                                            w_i := w_i + 1;
+                                                        END_WHILE;
+                                                    END_IF;
+                                                    iSave := iSave - 1;
+                                                END_WHILE;
+                                                FOR iSave := 0 TO 18 DO 
+                                                    w_i := iSave;
+                                                    WHILE (w_i + 1) <= 19 DO
+                                                        b_H[iSave + (19 * w_i)] := 0.0;
+                                                        j_k := nA;
+                                                        WHILE (j_k + 1) <= 19 DO
+                                                            b_H_tmp := (19 * w_i) + iSave;
+                                                            b_H[b_H_tmp] := b_H[b_H_tmp] - (TL[(19 * j_k) + iSave] * TL[(19 * j_k)
+                                                                 + w_i]);
+                                                            j_k := j_k + 1;
+                                                        END_WHILE;
+                                                        b_H[w_i + (19 * iSave)] := b_H[(19 * w_i) + iSave];
+                                                        w_i := w_i + 1;
+                                                    END_WHILE;
+                                                END_FOR;
+                                                iSave := 0;
+                                                WHILE iSave <= (nA - 1) DO
+                                                    FOR j_k := 0 TO 18 DO 
+                                                        b_D[j_k + (19 * iSave)] := 0.0;
+                                                        w_i := iSave;
+                                                        WHILE (w_i + 1) <= nA DO
+                                                            b_H_tmp := (19 * iSave) + j_k;
+                                                            b_D[b_H_tmp] := (TL[(19 * w_i) + j_k] * RLinv[(19 * w_i) + iSave])
+                                                                 + b_D[b_H_tmp];
+                                                            w_i := w_i + 1;
+                                                        END_WHILE;
+                                                    END_FOR;
+                                                    iSave := iSave + 1;
+                                                END_WHILE;
+                                                exitg4 := 1;
+                                            END_IF;
+                                        UNTIL NOT(exitg4 = 0)
+                                        END_REPEAT;
+                                        IF kDrop <= 0 THEN 
+                                            b_i := -2;
+                                            exitg1 := 1;
+                                        ELSE 
+                                            FOR j_k := 0 TO 18 DO 
+                                                cMin := 0.0;
+                                                FOR D_tmp := 0 TO 17 DO 
+                                                    cMin := (( -b_H[(19 * D_tmp) + j_k]) * SINT_TO_REAL(AcS[(72 * D_tmp) + tmp])) + cMin;
+                                                END_FOR;
+                                                cMin := (( -b_H[342 + j_k]) * AcSlack[tmp]) + cMin;
+                                                z[j_k] := cMin;
+                                            END_FOR;
+                                            kDrop := 0;
+                                            WHILE kDrop <= (nA - 1) DO
+                                                t := 0.0;
+                                                FOR j_k := 0 TO 17 DO 
+                                                    t := (SINT_TO_REAL(AcS[(72 * j_k) + tmp]) * b_D[(19 * kDrop) + j_k]) + t;
+                                                END_FOR;
+                                                t := (AcSlack[tmp] * b_D[(19 * kDrop) + 18]) + t;
+                                                b_r[kDrop] := t;
+                                                kDrop := kDrop + 1;
+                                            END_WHILE;
+                                            temp1 := TRUE;
+                                        END_IF;
+                                    END_IF;
+                                    IF temp1 THEN 
+                                        kDrop := 0;
+                                        cMin := 0.0;
+                                        DualFeasible := TRUE;
+                                        ColdReset := TRUE;
+                                        IF nA > 0 THEN 
+                                            iSave := 0;
+                                            REPEAT 
+                                                exitg4 := 0;
+                                                IF iSave <= (nA - 1) THEN 
+                                                    IF b_r[iSave] >= 1.0E-12 THEN 
+                                                        ColdReset := FALSE;
+                                                        exitg4 := 1;
+                                                    ELSE 
+                                                        iSave := iSave + 1;
+                                                    END_IF;
+                                                ELSE 
+                                                    exitg4 := 1;
+                                                END_IF;
+                                            UNTIL NOT(exitg4 = 0)
+                                            END_REPEAT;
+                                        END_IF;
+                                        IF (nA <> 0) AND ( NOT ColdReset) THEN 
+                                            w_i := 0;
+                                            WHILE w_i <= (nA - 1) DO
+                                                IF b_r[w_i] > 1.0E-12 THEN 
+                                                    cVal := aZZ1[iC[w_i] - 1] / b_r[w_i];
+                                                    IF (kDrop = 0) OR (cVal < rMin) THEN 
+                                                        rMin := cVal;
+                                                        kDrop := w_i + 1;
+                                                    END_IF;
+                                                END_IF;
+                                                w_i := w_i + 1;
+                                            END_WHILE;
+                                            IF kDrop > 0 THEN 
+                                                cMin := rMin;
+                                                DualFeasible := FALSE;
+                                            END_IF;
+                                        END_IF;
+                                        FOR j_k := 0 TO 17 DO 
+                                            b_Ac[j_k] := SINT_TO_REAL(AcS[(72 * j_k) + tmp]);
+                                        END_FOR;
+                                        b_Ac[18] := AcSlack[tmp];
+                                        cVal := mtimes_MPC(b_A := z, B := b_Ac);
+                                        IF cVal <= 0.0 THEN 
+                                            cVal := 0.0;
+                                            ColdReset := TRUE;
+                                        ELSE 
+                                            t := 0.0;
+                                            FOR j_k := 0 TO 17 DO 
+                                                t := (SINT_TO_REAL(AcS[(72 * j_k) + tmp]) * zopt[j_k]) + t;
+                                            END_FOR;
+                                            t := (AcSlack[tmp] * zopt[18]) + t;
+                                            cVal := (b_b[tmp] - t) / cVal;
+                                            ColdReset := FALSE;
+                                        END_IF;
+                                        IF DualFeasible AND ColdReset THEN 
+                                            b_i := -1;
+                                            exitg1 := 1;
+                                        ELSE 
+                                            IF ColdReset THEN 
+                                                t := cMin;
+                                            ELSIF DualFeasible THEN 
+                                                t := cVal;
+                                            ELSIF cMin < cVal THEN 
+                                                t := cMin;
+                                            ELSE 
+                                                t := cVal;
+                                            END_IF;
+                                            w_i := 0;
+                                            WHILE w_i <= (nA - 1) DO
+                                                aZZ1[iC[w_i] - 1] := aZZ1[iC[w_i] - 1] - (t * b_r[w_i]);
+                                                IF iC[w_i] <= 72 THEN 
+                                                    IF aZZ1[iC[w_i] - 1] < 0.0 THEN 
+                                                        aZZ1[iC[w_i] - 1] := 0.0;
+                                                    END_IF;
+                                                END_IF;
+                                                w_i := w_i + 1;
+                                            END_WHILE;
+                                            aZZ1[tmp] := aZZ1[tmp] + t;
+                                            IF ABS(t - cMin) < 2.2204460492503131E-16 THEN 
+                                                i0_DropConstraint(kDrop := kDrop, iA := rtb_iAout, nA := nA, iC := iC);
+                                            END_IF;
+                                            IF  NOT ColdReset THEN 
+                                                FOR j_k := 0 TO 18 DO 
+                                                    zopt[j_k] := (t * z[j_k]) + zopt[j_k];
+                                                END_FOR;
+                                                IF ABS(t - cVal) < 2.2204460492503131E-16 THEN 
+                                                    IF nA = 19 THEN 
+                                                        b_i := -1;
+                                                        exitg1 := 1;
+                                                    ELSE 
+                                                        nA := nA + 1;
+                                                        iC[nA - 1] := tmp + 1;
+                                                        kDrop := nA - 1;
+                                                        REPEAT 
+                                                            exitg4 := 0;
+                                                            IF (kDrop + 1) > 1 THEN 
+                                                                j_k := iC[kDrop - 1];
+                                                                IF iC[kDrop] > j_k THEN 
+                                                                    exitg4 := 1;
+                                                                ELSE 
+                                                                    iSave := iC[kDrop];
+                                                                    iC[kDrop] := j_k;
+                                                                    iC[kDrop - 1] := iSave;
+                                                                    kDrop := kDrop - 1;
+                                                                END_IF;
+                                                            ELSE 
+                                                                exitg4 := 1;
+                                                            END_IF;
+                                                        UNTIL NOT(exitg4 = 0)
+                                                        END_REPEAT;
+                                                        rtb_iAout[tmp] := TRUE;
+                                                        tmp := -1;
+                                                        b_i := b_i + 1;
+                                                    END_IF;
+                                                ELSE 
+                                                    b_i := b_i + 1;
+                                                END_IF;
+                                            ELSE 
+                                                b_i := b_i + 1;
+                                            END_IF;
+                                        END_IF;
+                                    END_IF;
+                                ELSE 
+                                    cMin := b_norm_MPC(x := zopt);
+                                    IF ABS(cMin - Xnorm0) > 0.001 THEN 
+                                        Xnorm0 := cMin;
+                                        i0_abs_g(x := b_b);
+                                        temp6 := i0_abs_g.y;
+                                        i0_maximum2(x := temp6, y := 1.0);
+                                        cTol := i0_maximum2.ex;
+                                        cTolComputed := FALSE;
+                                    END_IF;
+                                    exitg1 := 2;
+                                END_IF;
+                            UNTIL NOT(exitg1 = 0)
+                            END_REPEAT;
+                            IF exitg1 = 1 THEN 
+                                exitg2 := 1;
+                            END_IF;
+                        END_IF;
+                    ELSE 
+                        exitg2 := 1;
+                    END_IF;
+                UNTIL NOT(exitg2 = 0)
+                END_REPEAT;
+            END_IF;
+            (* [DIAG] Estado del QP (solver KWIK), segun el codigo generado:              *)
+            (*   1..10 : solucion optima (contador de iteraciones)                        *)
+            (*   0     : agoto las 10 iteraciones -> solucion suboptima + mpc_clipping      *)
+            (*   > 10  : agoto las iteraciones por otra ruta del bucle y sale sin marcar 0; *)
+            (*           el codigo la aplica sin mpc_clipping                             *)
+            (*   < 0   : problema infactible -> se retiene la MV anterior                 *)
+            "Diag_HIL".mpc_qp_estado := b_i;
+            IF b_i < 0 THEN
+                "Diag_HIL".mpc_n_infactible := "Diag_HIL".mpc_n_infactible + 1;
+            ELSE
+                IF (b_i = 0) OR (b_i > 10) THEN
+                    "Diag_HIL".mpc_n_tope := "Diag_HIL".mpc_n_tope + 1;
+                END_IF;
+                "Diag_HIL".mpc_iter_max := MAX(IN1 := "Diag_HIL".mpc_iter_max, IN2 := b_i);
+            END_IF;
+            
+            IF b_i < 0 THEN 
+                FOR kDrop := 0 TO 18 DO 
+                    zopt[kDrop] := 0.0;
+                END_FOR;
+            END_IF;
+            mv[0] := ((last_mv_DSTATE[0] - 0.5166486844987461) + zopt[0]) + 0.5166486844987461;
+            mv[1] := ((last_mv_DSTATE[1] - 0.1861065173543061) + zopt[1]) + 0.1861065173543061;
+            mv[2] := ((last_mv_DSTATE[2] - 0.45062105210194126) + zopt[2]) + 0.45062105210194126;
+            IF b_i = 0 THEN 
+                old_u[0] := (last_mv_DSTATE[0] - 0.5166486844987461) + 0.5166486844987461;
+                old_u[1] := (last_mv_DSTATE[1] - 0.1861065173543061) + 0.1861065173543061;
+                old_u[2] := (last_mv_DSTATE[2] - 0.45062105210194126) + 0.45062105210194126;
+                i0_mpc_clipping(uk := mv, uk1 := old_u, b_uoff := MPC_3_b_uoff, b_Mlim := MPC_3_b_Mlim, b_Mrows := MPC_3_b_Mrows, 
+                    b_ny := 3, b_degrees := 19);
+                mv := i0_mpc_clipping.uk_clipped;
+            END_IF;
+            (* End of Outputs for SubSystem: '<Root>/MPC_3' *)
+            (* '<S24>:1:231' if return_xseq || return_ovseq *)
+            (* '<S24>:1:233' else *)
+            (* '<S24>:1:234' yseq = zeros(p+1,ny,'like',rseq); *)
+            (* '<S24>:1:235' xseq = zeros(p+1,nxQP,'like',rseq); *)
+            (* '<S24>:1:238' if CustomEstimation *)
+            (* '<S24>:1:240' else *)
+            (* update x[k+1|k], assuming that above u and v will be applied. *)
+            (* '<S24>:1:242' xk1 = A*xk + Bu*(u - uoff) + Bv*v + L*y_innov; *)
+            (* '<S24>:1:244' xk1 = xk1 + xoff; *)
+            (* Updated state must include offset *)
+            (* return xest in original value *)
+            (* '<S24>:1:247' xest = xest + xoff; *)
+            (* Outputs for Atomic SubSystem: '<Root>/MPC_3' *)
+            (* Update for Memory: '<S3>/Memory' *)
+            FOR kDrop := 0 TO 71 DO 
+                Memory_PreviousInput[kDrop] := rtb_iAout[kDrop];
+            END_FOR;
+            (* End of Update for Memory: '<S3>/Memory' *)
+            
+            (* Update for UnitDelay: '<S3>/last_mv' *)
+            last_mv_DSTATE[0] := mv[0];
+            (* MATLAB Function: '<S23>/optimizer' incorporates:
+             *  UnitDelay: '<S3>/last_mv' *)
+            rMin := mv[0] - 0.5166486844987461;
+            (* Update for UnitDelay: '<S3>/last_mv' *)
+            last_mv_DSTATE[1] := mv[1];
+            (* MATLAB Function: '<S23>/optimizer' incorporates:
+             *  UnitDelay: '<S3>/last_mv' *)
+            Xnorm0 := mv[1] - 0.1861065173543061;
+            (* Update for UnitDelay: '<S3>/last_mv' *)
+            cMin := mv[2];
+            last_mv_DSTATE[2] := mv[2];
+            (* End of Outputs for SubSystem: '<Root>/MPC_3' *)
+            (* Outputs for Atomic SubSystem: '<Root>/MPC_3' *)
+            FOR j_k := 0 TO 6 DO 
+                (* MATLAB Function: '<S23>/optimizer' *)
+                cVal := 0.0;
+                FOR D_tmp := 0 TO 6 DO 
+                    cVal := (MPC_3_e_a[(7 * D_tmp) + j_k] * xk[D_tmp]) + cVal;
+                END_FOR;
+                (* Update for Memory: '<S3>/last_x' incorporates:
+                 *  MATLAB Function: '<S23>/optimizer' *)
+                last_x_PreviousInput[j_k] := (((((MPC_3_f_a[j_k + 7] * Xnorm0) + (MPC_3_f_a[j_k] * rMin)) + (MPC_3_f_a[j_k + 14] * (cMin - 0.45062105210194126)
+                    )) + cVal) + (((MPC_3_g_a[j_k + 7] * y_innov[1]) + (MPC_3_g_a[j_k] * y_innov[0])) + (MPC_3_g_a[j_k + 14] * y_innov[2])
+                    )) + MPC_3_b_xoff[j_k];
+            END_FOR;
+            (* End of Outputs for SubSystem: '<Root>/MPC_3' *)
+            
+            (* [DIAG] fin de la medicion: tiempo de esta ejecucion en ms *)
+            "Diag_HIL".mpc_ms := RUNTIME("Diag_HIL".mpc_mem) * 1000.0;
+            
+            (* [DIAG] reinicio de estadisticas desde la tabla de observacion *)
+            IF "Diag_HIL".mpc_reset THEN
+                "Diag_HIL".mpc_n := 0;
+                "Diag_HIL".mpc_sum_ms := 0.0;
+                "Diag_HIL".mpc_max_ms := 0.0;
+                "Diag_HIL".mpc_iter_max := 0;
+                "Diag_HIL".mpc_n_tope := 0;
+                "Diag_HIL".mpc_n_infactible := 0;
+                "Diag_HIL".mpc_reset := FALSE;
+            END_IF;
+            
+            (* [DIAG] promedio y maximo desde el ultimo reset *)
+            (* [DIAG] Si el contador interno de RUNTIME da la vuelta, la medicion sale <= 0.0 y
+               Siemens indica descartarla: solo se acumulan mediciones positivas. *)
+            IF "Diag_HIL".mpc_ms > 0.0 THEN
+                "Diag_HIL".mpc_n := "Diag_HIL".mpc_n + 1;
+                "Diag_HIL".mpc_sum_ms := "Diag_HIL".mpc_sum_ms + "Diag_HIL".mpc_ms;
+                "Diag_HIL".mpc_prom_ms := "Diag_HIL".mpc_sum_ms / DINT_TO_LREAL("Diag_HIL".mpc_n);
+                "Diag_HIL".mpc_max_ms := MAX(IN1 := "Diag_HIL".mpc_max_ms, IN2 := "Diag_HIL".mpc_ms);
+            END_IF;
+        END_IF;
+        IF PLCGlobalVarMPC.plc_ts_counter_MPC >= 0 THEN   (* divisor desactivado: OB de 100 ms *) 
+            PLCGlobalVarMPC.plc_ts_counter_MPC := 0;
+        ELSE 
+            PLCGlobalVarMPC.plc_ts_counter_MPC := PLCGlobalVarMPC.plc_ts_counter_MPC + 1;
+        END_IF;
+END_CASE;
+END_FUNCTION_BLOCK

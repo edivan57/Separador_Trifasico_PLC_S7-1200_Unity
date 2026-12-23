@@ -4,7 +4,7 @@ function calcular_resultados_articulo(varargin)
 C = configuracion();
 for i = 1:2:numel(varargin), C.(varargin{i}) = varargin{i+1}; end
 C = ubicar_repositorio(C, varargin);   % encuentra Datos/ aunque MATLAB este en otra carpeta
-if exist(fullfile(C.carpeta_datos, 'mpc_1212C'), 'dir') ~= 7 && exist(fullfile(C.carpeta_datos, 'MPC_1212C'), 'dir') == 7
+if strncmp(C.arch.mpc_1212c, 'mpc_1212C', 9) && exist(fullfile(C.carpeta_datos, 'mpc_1212C'), 'dir') ~= 7 && exist(fullfile(C.carpeta_datos, 'MPC_1212C'), 'dir') == 7
     C.arch.mpc_1212c = 'MPC_1212C/Datos_*.txt';   % la carpeta con mayusculas tambien vale (Linux y Mac distinguen)
 end
 if ~exist(C.carpeta_salida, 'dir'), mkdir(C.carpeta_salida); end
@@ -112,6 +112,7 @@ if strcmp(C.modelo_planta, 'v12')   % corridas de Simulink con el modelo corregi
     C.arch.atribucion = struct('PID_arranque',[m 'pid_esc1_v12A_arranque_flat.mat'],'PID_limites',[m 'pid_esc1_v12A_limites_flat.mat'], ...
                                'FUZZY_arranque',[m 'fuzzy_esc1_v12A_arranque_flat.mat'],'FUZZY_limites',[m 'fuzzy_esc1_v12A_limites_flat.mat']);
     C.arch.horizonte  = struct('P50',[m 'mpc_esc1_v12A_P50_flat.mat'],'P100',[m 'mpc_esc1_v12A_P100_flat.mat']);
+    C.arch.mpc_1212c  = 'MPC_completo_v12/Datos_*.txt';   % MPC completo (diseno v12) en la CPU 1212C, cinco repeticiones del 23/12/2026
     C.recon_casos     = {'C1b_wd2','C2b_wd2','Cable_wd2'};   % C1 y C2 del articulo y corte con el cable, Ciclos_Watchdog = 2
     C.recon_wd        = [2 2 2];
 end
@@ -806,6 +807,7 @@ end
 function B = bloque_mpc_1212c(C)
 % IAE, TV y temporizacion de las corridas del MPC en la CPU 1212C que se guardan aparte del escenario nominal
 % (por ejemplo, el MPC completo, que no mantuvo el periodo). Da el cociente frente al IAE de diseno (Simulink)
+% y, con dos o mas corridas, una fila con la media. Los tiempos de calculo estan en Diag_HIL_MPC_completo.csv.
 % calculado desde los registros, sin multiplicar cifras redondeadas.
 fprintf('\n---------- CORRIDAS DEL MPC EN LA CPU 1212C (MPC completo / reducido) ----------\n'); B = struct();
 lista = buscar(C, C.arch.mpc_1212c);
@@ -822,6 +824,10 @@ for k = 1:numel(lista)
     [~, nombre] = fileparts(lista{k});
     fprintf('  %s\n     IAE %.4g / %.4g / %.5g | cociente frente al diseno %.1f / %.1f / %.2f | TV %s | periodo medio %.3f s, duracion %.1f min, retencion %.1f %%\n', nombre, g.IAE, q, mat2str(round(e.TV)), T.media, R.treal(end)/60, ret);
     filas(end+1,:) = {nombre, g.IAE(1), g.IAE(2), g.IAE(3), q(1), q(2), q(3), e.TV(1), e.TV(2), e.TV(3), T.media, R.treal(end)/60, ret}; %#ok<AGROW>
+end
+if size(filas,1) > 1
+    m = mean(cell2mat(filas(:,2:end)), 1); filas(end+1,:) = [{'Media'}, num2cell(m)];
+    fprintf('  Media: IAE %.4g / %.4g / %.5g | TV %.1f / %.1f / %.1f (total %.1f)\n', m(1:3), m(7:9), sum(m(7:9)));
 end
 guardar_csv(C, 'tabla_mpc_1212C.csv', cab, filas); B.filas = filas;
 end

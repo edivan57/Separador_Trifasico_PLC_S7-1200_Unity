@@ -1,0 +1,5 @@
+prueba;archivos;mpc_n;mpc_prom_ms;mpc_max_ms;mpc_sum_ms;mpc_n_tope;mpc_iter_max;mpc_n_infactible;eventos_perdidos;contador_plc;ob_fuera_5ms;ob_n_desc_1s;ejecuciones_mas_100ms
+5 repeticiones 23/12/2026;Datos_MPC_rep01 a rep05_20261223;49939;69.4083493794435;1406.34344;3466183.55966003;24;11;0;14758;50014;11849;46;11895
+individual 1 22/12/2026;corridas_individuales/Datos_MPC_20261222_214301.txt;9956;69.313;1406;690079.830640002;4;11;0;3035;10012;2282;9;2291
+individual 2 22/12/2026;corridas_individuales/Datos_MPC_20261222_221728.txt;9919;68.0901501340864;1407.073;675386.199180003;4;11;0;2993;10011;2369;9;2378
+individual 3 22/12/2026;corridas_individuales/Datos_MPC_20261222_224137.txt;9916;67.443529995966;1406.64682;668770.043439999;4;11;0;2962;10003;2370;9;2379

@@ -1,9 +1,8 @@
 {
   "upload_type": "software",
   "title": "Hardware-in-the-Loop Evaluation of PID, Fuzzy, and Model Predictive Controllers for a Three-Phase Separator Using an S7-1200 PLC",
-  "version": "3.2.0",
-  "publication_date": "2026-11-30",
-  "description": "<p>Code, models, test logs, and analysis scripts of the article «Hardware-in-the-Loop Evaluation of PID, Fuzzy, and Model Predictive Controllers for a Three-Phase Separator Using an S7-1200 PLC» (MDPI Processes, in preparation).</p><p>A horizontal three-phase separator simulated in Unity is controlled by a Siemens S7-1200 PLC (CPU 1212C) that runs a PID, a Mamdani fuzzy, and a model predictive controller (MPC), with the loop closed over Ethernet and synchronized with the PLC cycle. The deposit includes the nonlinear separator model in MATLAB, the Simulink models, the SCL code of the controllers and of the timing instrumentation, the Unity scripts (C#), the logs of the nominal, robustness, fault, and reconnection campaigns, the simulation runs, and the MATLAB scripts that reproduce the tables and figures of the article. Documentation and code comments are in Spanish.</p><p>Version 3.2.0, cited by the article: the three controllers are retuned for the corrected plant model (tpsep_v12). PID and fuzzy gains are rescaled so that each loop recovers its design dynamics; the PID memory stores the applied output after move limiting; the fuzzy scaled inputs are saturated to [-1, 1]; and the MPC internal model is the corrected-model linearization with unchanged weights and horizons. All CPU 1212C campaigns (nominal, robustness, communication interruptions C1, C2, and cable removal, and faults C3 to C5) were repeated with the retuned controllers. The campaigns of version 3.1.2, with the original tuning, are kept in Datos/_sintonia_original/.</p>",
+  "version": "3.3.0",
+  "description": "<p>Code, models, test logs, and analysis scripts of the article «Hardware-in-the-Loop Evaluation of PID, Fuzzy, and Model Predictive Controllers for a Three-Phase Separator Using an S7-1200 PLC» (MDPI Processes, in preparation).</p><p>A horizontal three-phase separator simulated in Unity is controlled by a Siemens S7-1200 PLC (CPU 1212C) that runs a PID, a Mamdani fuzzy, and a model predictive controller (MPC), with the loop closed over Ethernet and synchronized with the PLC cycle. The deposit includes the nonlinear separator model in MATLAB, the Simulink models, the SCL code of the controllers and of the timing instrumentation, the Unity scripts (C#), the logs of the nominal, robustness, fault, and reconnection campaigns, the simulation runs, and the MATLAB scripts that reproduce the tables and figures of the article. Documentation and code comments are in Spanish.</p><p>Version 3.3.0, cited by the article, adds five repetitions and three additional runs of the full (design-stage) MPC on the CPU 1212C with the corrected plant model and the retuned design, together with its SCL code (Datos/MPC_completo_v12/). In version 3.2.0, the three controllers were retuned for the corrected plant model (tpsep_v12). PID and fuzzy gains are rescaled so that each loop recovers its design dynamics; the PID memory stores the applied output after move limiting; the fuzzy scaled inputs are saturated to [-1, 1]; and the MPC internal model is the corrected-model linearization with unchanged weights and horizons. All CPU 1212C campaigns (nominal, robustness, communication interruptions C1, C2, and cable removal, and faults C3 to C5) were repeated with the retuned controllers. The campaigns of version 3.1.2, with the original tuning, are kept in Datos/_sintonia_original/.</p>",
   "creators": [
     {
       "name": "De la Cruz Vaca, Edgar Iván",
@@ -11,7 +10,7 @@
       "orcid": "0009-0004-1218-8570"
     },
     {
-      "name": "Chasi Pesántez, Paúl Andres",
+      "name": "Chasi Pesántez, Paúl Andrés",
       "affiliation": "Universidad Politécnica Salesiana",
       "orcid": "0000-0002-4364-7483"
     }

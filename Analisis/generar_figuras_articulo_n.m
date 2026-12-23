@@ -15,7 +15,7 @@ if isempty(raiz), raiz = pwd; end
 if exist(fullfile(raiz, 'Datos'), 'dir'), base = raiz; else, base = fileparts(raiz); end   % raiz del repositorio
 D.base          = base;                         % raiz del repositorio
 D.carpeta_datos = fullfile(base, 'Datos');       % <- edite si sus datos estan en otro lugar
-D.IDIOMA        = 'en';                          % 'es' = espanol (figuras/); 'en' = ingles (figuras_en/)
+D.IDIOMA        = 'es';                          % 'es' = espanol (figuras/); 'en' = ingles (figuras_en/)
 if strcmp(D.IDIOMA, 'en'), D.carpeta_fig = fullfile(raiz, 'figuras_en'); else, D.carpeta_fig = fullfile(raiz, 'figuras'); end
 if ~exist(D.carpeta_fig, 'dir'), mkdir(D.carpeta_fig); end
 
