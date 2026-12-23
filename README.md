@@ -75,7 +75,7 @@ Las carpetas que empiezan con `_` no las lee ningún script del artículo.
 
 | Carpeta o archivo | Plataforma | Contenido | Dónde se usa en el artículo |
 |---|---|---|---|
-| `Datos/mpc_1212C/` | CPU 1212C y Unity | MPC reducido y MPC completo con el diseño original (`Datos_MPC_20261024_152637.txt`; el artículo ya no usa esta corrida, la reemplaza `Datos/MPC_completo_v12/`) | Fila «Reducido†» de la tabla de variantes del MPC |
+| `Datos/mpc_1212C/` | CPU 1212C y Unity | MPC completo con el diseño original (24/10/2026). La reemplaza `Datos/MPC_completo_v12/`. El registro del MPC reducido (fila «Reducido†» de la tabla de variantes) no está incluido en el depósito | Ninguna; se conserva como referencia |
 | `Datos/TIA Desconectado/MPC/` | CPU 1212C y Unity | Cuatro repeticiones del MPC: 1 y 3 con TIA Portal en línea, 2 y 4 desconectado | Tabla del efecto de TIA Portal |
 | `Datos/OB_PLC/` | CPU 1212C (`Medir_OB.scl`) | Acumuladores leídos en TIA Portal (`medir_ob_nominal_20261107.csv`) y sus capturas | Tabla del periodo del OB |
 
@@ -116,7 +116,7 @@ El periodo del OB lo fija el PLC y no depende del modelo de la planta. El artíc
 
 | Versión | Cambios |
 |---|---|
-| 3.3.0 | Versión que cita el artículo. MPC completo en la CPU 1212C con el modelo corregido y la resintonía: SCL (`Simulacion_Trifasico_MPC_v12_M6_completo_it10_S71200.scl`), cinco repeticiones y tres corridas individuales (`Datos/MPC_completo_v12/`) y `calcular_resultados_articulo.m`, que las lee para `tabla_mpc_1212C.csv`. |
+| 3.3.0 | Versión que cita el artículo. MPC completo en la CPU 1212C con el modelo corregido y la resintonía: SCL (`Simulacion_Trifasico_MPC_v12_M6_completo_it10_S71200.scl`), cinco repeticiones y tres corridas individuales (`Datos/MPC_completo_v12/`) y `calcular_resultados_articulo.m`, que las lee para `tabla_mpc_1212C.csv` (https://doi.org/10.5281/zenodo.25575202) |
 | 3.2.0 | Resintonía de los tres controladores para el modelo corregido; memoria del PID después del limitador de movimiento y saturación de las entradas del Fuzzy; MPC con el modelo interno del modelo corregido. Campañas nominal, de robustez, de cortes (C1, C2 y cable) y de fallas C3 a C5 repetidas en la CPU 1212C; simulaciones de Simulink con la resintonía (`Datos/Modelo_v12/`) y con la sintonía original (`Datos/Modelo_v12_sintref/`). Las campañas de la 3.1.2 pasan a `Datos/_sintonia_original/` (https://doi.org/10.5281/zenodo.24697937) |
 | 3.1.2 | El contraste del QP del MPC usa como referencia `quadprog` de MATLAB (*interior-point-convex*, holgura libre) e informa el código de salida, la optimalidad de primer orden y las iteraciones de la referencia; `Analisis/resultados_v12/salida_contrastar_qp_cotas_v12.txt` sale de MATLAB (https://doi.org/10.5281/zenodo.24301138) |
 | 3.1.1 | Añade las corridas de Simulink del PID y del Fuzzy con la planta corregida y la configuración de la CPU, las tablas de sensibilidad que salen de ellas, `LISTADO_CODIGOS_MATLAB.md` (https://doi.org/10.5281/zenodo.24295183) |
