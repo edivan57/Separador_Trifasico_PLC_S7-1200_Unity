@@ -22,6 +22,8 @@ abstract: >-
   comments are in Spanish.
 license: MIT
 version: "3.4.0"
+date-released: "2026-12-24"
+doi: 10.5281/zenodo.25584804
 identifiers:
   - type: doi
     value: 10.5281/zenodo.25575202
