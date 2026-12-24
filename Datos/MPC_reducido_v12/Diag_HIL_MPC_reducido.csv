@@ -1,0 +1,2 @@
+prueba;archivos;mpc_n;mpc_prom_ms;mpc_max_ms;mpc_sum_ms;mpc_n_tope;mpc_iter_max;mpc_n_infactible;eventos_perdidos;contador_plc;ob_media_ms;ob_sd_ms;ob_min_ms;ob_max_ms;ob_fuera_5ms
+5 repeticiones 23/12/2026;Datos_MPC_rep01 a rep05_20261223;49918;3.15025358988739;3.2561;157254.358699999;0;1;0;0;50002;99.9980010808314;0.0317;99.86448;100.13136;0

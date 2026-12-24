@@ -21,10 +21,11 @@ abstract: >-
   corrected model tpsep_v12; from version 3.2.0, the three controllers are retuned for it. Documentation and code
   comments are in Spanish.
 license: MIT
-version: "3.3.0"
-date-released: "2026-12-23"
-doi: 10.5281/zenodo.25575202
+version: "3.4.0"
 identifiers:
+  - type: doi
+    value: 10.5281/zenodo.25575202
+    description: "Versión 3.3.0."
   - type: doi
     value: 10.5281/zenodo.24697937
     description: "Versión 3.2.0."

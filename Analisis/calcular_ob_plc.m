@@ -1,6 +1,6 @@
 function calcular_ob_plc(archivo_csv)
 
-if nargin < 1, archivo_csv = fullfile('Datos', 'OB_PLC', 'medir_ob_nominal_20261107.csv'); end
+if nargin < 1, archivo_csv = fullfile('Datos', 'OB_PLC_v12', 'medir_ob_nominal_20261223.csv'); end   % planta corregida y resintonia
 carpeta = fileparts(archivo_csv);
 
 fid = fopen(archivo_csv, 'r');

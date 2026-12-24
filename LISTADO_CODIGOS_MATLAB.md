@@ -1,11 +1,19 @@
-# Códigos de MATLAB del artículo (versión 3.3.0)
+# Códigos de MATLAB del artículo (versión 3.4.0)
 
 De qué script y de qué registros sale cada resultado del artículo, y el orden para reproducirlos. Las carpetas son las
 del repositorio. Desde la versión 3.0.0, la planta de todas las campañas es el modelo corregido `tpsep_v12.m`; el
 modelo de referencia (`tpsep_v11.m`) se conserva para la comparación entre modelos. Desde la versión 3.2.0, los tres
 controladores están resintonizados para el modelo corregido.
 
-## 0. Archivos nuevos o cambiados en la versión 3.3.0
+## 0. Archivos nuevos o cambiados en la versión 3.4.0
+
+| Carpeta | Archivo | Qué hace | Requiere |
+|---|---|---|---|
+| `PLC/` | `Simulacion_Trifasico_MPC_v12_M6_reducido_S71200.scl` | MPC reducido con las constantes de la resintonía: mismo código que `Simulacion_Trifasico_MPC_v8_M6_reducido_S71200_b.scl` | TIA Portal V16 |
+| `Datos/MPC_reducido_v12/` | `Datos_MPC_rep0*.txt`, `Diag_Com_Ninguna_*.csv`, `Diag_HIL_MPC_reducido.csv` | Cinco repeticiones del MPC reducido en la CPU 1212C y sus diagnósticos | — |
+| `Analisis/` | `calcular_resultados_articulo.m` | Escribe también `tabla_mpc_reducido_1212C.csv` desde `Datos/MPC_reducido_v12/` | Nada |
+
+## 0.1. Archivos nuevos o cambiados en la versión 3.3.0
 
 | Carpeta | Archivo | Qué hace | Requiere |
 |---|---|---|---|
@@ -13,7 +21,7 @@ controladores están resintonizados para el modelo corregido.
 | `Datos/MPC_completo_v12/` | `Datos_MPC_*.txt`, `Diag_Com_Ninguna_*.csv`, `Diag_HIL_MPC_completo.csv` | Cinco repeticiones del MPC completo en la CPU 1212C, sus diagnósticos y tres corridas individuales (`corridas_individuales/`) | — |
 | `Analisis/` | `calcular_resultados_articulo.m` | `tabla_mpc_1212C.csv` sale de `Datos/MPC_completo_v12/` y añade la media de las repeticiones | Nada |
 
-## 0.1. Archivos nuevos o cambiados en la versión 3.2.0
+## 0.2. Archivos nuevos o cambiados en la versión 3.2.0
 
 | Carpeta | Archivo | Qué hace | Requiere |
 |---|---|---|---|
@@ -68,9 +76,9 @@ controladores están resintonizados para el modelo corregido.
 | Matrices del modelo corregido, modelo interno del MPC (Tablas S17 y S18) | `MPC_linealizar_v12.m` | — |
 | Verificación del modelo (Sección 3.1) | `reproducir_replicas_v12.m` | `Nominal_v12`, `Modelo_v12` |
 | Temporización, latencia y costo | `calcular_resultados_articulo.m`: `tabla_tiempo_real.csv`, `tabla_tiempo_variabilidad.csv`, `tabla_latencia.csv`; costo: constantes de `Diag_HIL` en `configuracion()` | `Nominal_v12` |
-| Efecto del monitoreo de TIA Portal | `calcular_resultados_articulo.m`: `tabla_tia_desconectado.csv` | `TIA Desconectado` (versión 2.0.2) |
-| Periodo del OB medido en el PLC | `calcular_ob_plc.m` | `OB_PLC` (versión 2.0.2) |
-| Variantes del MPC | `calcular_resultados_articulo.m` | `Modelo_v12`, `Nominal_v12`, `MPC_completo_v12`; filas con †: `Modelo_v12_sintref/mpc_esc1_v11_flat.mat` y `mpc_1212C` |
+| Efecto del monitoreo de TIA Portal | `calcular_resultados_articulo.m`: `tabla_tia_desconectado.csv` | `TIA_v12` (versión 3.4.0) |
+| Periodo del OB medido en el PLC | `calcular_ob_plc.m` | `OB_PLC_v12` (versión 3.4.0) |
+| Variantes del MPC | `calcular_resultados_articulo.m` | `Modelo_v12`, `Nominal_v12`, `MPC_completo_v12`, `MPC_reducido_v12` |
 | Contraste del solucionador del MPC | `contrastar_qp_cotas_todas.m` | `Nominal_v12/MPC` |
 | Horizonte de predicción | `calcular_resultados_articulo.m`: `tabla_horizonte.csv` | `Modelo_v12/mpc_esc1_v12A*` |
 | Integrales, escalones, esfuerzo, perturbaciones, comparación y resumen | `calcular_resultados_articulo.m` | `Nominal_v12` |
@@ -89,7 +97,7 @@ La relación completa figura o tabla → registro → script → ventana está e
 1. (Opcional, Simulink) `crear_modelos_v12`, `crear_modelos_comun_v12` y `correr_comparacion_v12` generan `Datos/Modelo_v12/`.
 2. `reproducir_replicas_v12` y `verificar_modelo_v12`, con `Modelo/Matlab` en la ruta.
 3. `calcular_resultados_articulo`, desde cualquier carpeta: busca `Datos/` en la raíz del repositorio (la carpeta padre de `Analisis/`) y antes de calcular lista los registros que falten. Escribe `Analisis/resultados_v12/*.csv` y `resultados.mat`.
-4. `calcular_ob_plc`, con `Datos/OB_PLC/medir_ob_nominal_20261107.csv`.
+4. `calcular_ob_plc`, con `Datos/OB_PLC_v12/medir_ob_nominal_20261223.csv` (valor por omisión), desde la raíz del repositorio.
 5. `contrastar_qp_cotas_todas`, en MATLAB con Optimization Toolbox, con `Datos/Nominal_v12/MPC` y `PLC/Simulacion_Trifasico_MPC_v12_M6_caja_S71200.scl` (los dos son los valores por omisión). Su salida es `Analisis/resultados_v12/salida_contrastar_qp_cotas_v12.txt`.
 6. `comparar_modelos_v12` para la tabla del efecto del modelo y de la resintonía.
 7. `generar_figuras_articulo_n`, en MATLAB, con `D.IDIOMA = 'en'` (figuras en `figuras_en/`) o `'es'` (en `figuras/`).

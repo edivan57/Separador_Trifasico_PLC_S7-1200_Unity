@@ -39,6 +39,10 @@ if C.hacer.diseno
 end
 if C.hacer.mpc_1212c
     RES.mpc_1212c = bloque_mpc_1212c(C);
+    if isfield(C.arch, 'mpc_reducido')      % MPC reducido con la resintonia: misma tabla, en otro archivo
+        C2 = C; C2.arch.mpc_1212c = C.arch.mpc_reducido; C2.csv_mpc = 'tabla_mpc_reducido_1212C.csv';
+        RES.mpc_reducido = bloque_mpc_1212c(C2);
+    end
 end
 if C.hacer.tiempo
     RES.tiempo = bloque_tiempo(N, C);
@@ -113,6 +117,8 @@ if strcmp(C.modelo_planta, 'v12')   % corridas de Simulink con el modelo corregi
                                'FUZZY_arranque',[m 'fuzzy_esc1_v12A_arranque_flat.mat'],'FUZZY_limites',[m 'fuzzy_esc1_v12A_limites_flat.mat']);
     C.arch.horizonte  = struct('P50',[m 'mpc_esc1_v12A_P50_flat.mat'],'P100',[m 'mpc_esc1_v12A_P100_flat.mat']);
     C.arch.mpc_1212c  = 'MPC_completo_v12/Datos_*.txt';   % MPC completo (diseno v12) en la CPU 1212C, cinco repeticiones del 23/12/2026
+    C.arch.tia_off.MPC = 'TIA_v12/MPC/Datos_MPC_rep*.txt'; C.arch.tia_off_diag = 'TIA_v12/*/Diag_Com_Ninguna_*.csv';   % sesion alternada del 23/12/2026
+    C.arch.mpc_reducido = 'MPC_reducido_v12/Datos_*.txt'; % MPC reducido (diseno v12) en la CPU 1212C, cinco repeticiones del 23/12/2026
     C.recon_casos     = {'C1b_wd2','C2b_wd2','Cable_wd2'};   % C1 y C2 del articulo y corte con el cable, Ciclos_Watchdog = 2
     C.recon_wd        = [2 2 2];
 end
@@ -807,7 +813,8 @@ end
 function B = bloque_mpc_1212c(C)
 % IAE, TV y temporizacion de las corridas del MPC en la CPU 1212C que se guardan aparte del escenario nominal
 % (por ejemplo, el MPC completo, que no mantuvo el periodo). Da el cociente frente al IAE de diseno (Simulink)
-% y, con dos o mas corridas, una fila con la media. Los tiempos de calculo estan en Diag_HIL_MPC_completo.csv.
+% y, con dos o mas corridas, una fila con la media. Los tiempos de calculo estan en Diag_HIL_MPC_completo.csv
+% y Diag_HIL_MPC_reducido.csv.
 % calculado desde los registros, sin multiplicar cifras redondeadas.
 fprintf('\n---------- CORRIDAS DEL MPC EN LA CPU 1212C (MPC completo / reducido) ----------\n'); B = struct();
 lista = buscar(C, C.arch.mpc_1212c);
@@ -829,7 +836,8 @@ if size(filas,1) > 1
     m = mean(cell2mat(filas(:,2:end)), 1); filas(end+1,:) = [{'Media'}, num2cell(m)];
     fprintf('  Media: IAE %.4g / %.4g / %.5g | TV %.1f / %.1f / %.1f (total %.1f)\n', m(1:3), m(7:9), sum(m(7:9)));
 end
-guardar_csv(C, 'tabla_mpc_1212C.csv', cab, filas); B.filas = filas;
+csv = 'tabla_mpc_1212C.csv'; if isfield(C, 'csv_mpc'), csv = C.csv_mpc; end
+guardar_csv(C, csv, cab, filas); B.filas = filas;
 end
 
 function R = leer_flat(f, C, n)
